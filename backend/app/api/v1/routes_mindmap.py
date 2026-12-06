@@ -71,11 +71,11 @@ async def create_mindmap(
             raise guest_limit_service.to_http_exception(error)
 
     try:
-        mindmap = await generate_mindmap_for_document(document, db, provider)
+        mindmap, was_generated = await generate_mindmap_for_document(document, db, provider)
     except AIProviderError as error:
         raise HTTPException(status_code=502, detail=str(error))
 
-    if is_new_generation:
+    if was_generated:
         guest_limit_service.record_usage(db, identity, GuestLimitType.AI_GENERATION)
 
     return MindMapResponse.model_validate(mindmap)

@@ -1,5 +1,9 @@
+import asyncio
+from contextlib import asynccontextmanager
 from typing import Any
+import weakref
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import Document, MindMap
@@ -12,6 +16,40 @@ MAX_CHARACTERS_FOR_PROMPT = 15000
 # against validating an unreasonably deep tree if a model ignores the
 # instruction — not a hard error, just where we stop checking further.
 MAX_TREE_DEPTH = 4
+
+
+class _DocumentLockEntry:
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.waiters = 0
+
+
+_mindmap_locks: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, dict[str, _DocumentLockEntry]
+] = weakref.WeakKeyDictionary()
+
+
+@asynccontextmanager
+async def _acquire_document_lock(document_id: str):
+    loop = asyncio.get_running_loop()
+    loop_locks = _mindmap_locks.get(loop)
+    if loop_locks is None:
+        loop_locks = {}
+        _mindmap_locks[loop] = loop_locks
+
+    entry = loop_locks.get(document_id)
+    if entry is None:
+        entry = _DocumentLockEntry()
+        loop_locks[document_id] = entry
+
+    entry.waiters += 1
+    try:
+        async with entry.lock:
+            yield
+    finally:
+        entry.waiters -= 1
+        if entry.waiters == 0 and loop_locks.get(document_id) is entry:
+            del loop_locks[document_id]
 
 
 def build_mindmap_prompt(document_text: str) -> str:
@@ -50,19 +88,48 @@ def _validate_mindmap_node(node: Any, depth: int = 0) -> None:
 
 async def generate_mindmap_for_document(
     document: Document, db: Session, provider: AIProvider
-) -> MindMap:
-    existing = db.query(MindMap).filter(MindMap.document_id == document.id).first()
-    if existing is not None:
-        return existing
+) -> tuple[MindMap, bool]:
+    """
+    Generates a hierarchical mind map for the given document and persists it.
 
-    prompt = build_mindmap_prompt(document.extracted_text or "")
-    raw_text = await provider.generate_text(prompt)
+    Concurrency protections:
+    1. Ref-counted per-document asyncio lock stored in a WeakKeyDictionary
+       per event loop prevents duplicate concurrent AI calls within the same
+       worker and cleans up automatically when waiters finish.
+    2. Atomic commit with IntegrityError rollback handles any multi-process
+       race conditions, safely returning the already persisted record.
 
-    structure = extract_json(raw_text)
-    _validate_mindmap_node(structure)
+    Returns:
+        tuple[MindMap, bool]: The persisted MindMap entity and a boolean flag
+        indicating True if a brand new mind map was generated and persisted,
+        or False if an existing mind map was reused.
+    """
+    async with _acquire_document_lock(document.id):
+        db.expire_all()
+        existing = db.query(MindMap).filter(MindMap.document_id == document.id).first()
+        if existing is not None:
+            return existing, False
 
-    mindmap = MindMap(document_id=document.id, structure=structure)
-    db.add(mindmap)
-    db.commit()
-    db.refresh(mindmap)
-    return mindmap
+        prompt = build_mindmap_prompt(document.extracted_text or "")
+        raw_text = await provider.generate_text(prompt)
+
+        structure = extract_json(raw_text)
+        _validate_mindmap_node(structure)
+
+        db.expire_all()
+        existing = db.query(MindMap).filter(MindMap.document_id == document.id).first()
+        if existing is not None:
+            return existing, False
+
+        mindmap = MindMap(document_id=document.id, structure=structure)
+        try:
+            db.add(mindmap)
+            db.commit()
+            db.refresh(mindmap)
+            return mindmap, True
+        except IntegrityError:
+            db.rollback()
+            existing = db.query(MindMap).filter(MindMap.document_id == document.id).first()
+            if existing is not None:
+                return existing, False
+            raise

@@ -256,3 +256,306 @@ def test_get_mindmap_422_even_with_a_stale_cached_mindmap():
 
     assert response.status_code == 422
     assert "no readable text" in response.json()["detail"].lower()
+
+
+class DelayedCountingAIProvider(AIProvider):
+    def __init__(self, delay: float = 0.05):
+        self.call_count = 0
+        self.delay = delay
+
+    async def generate_text(self, prompt: str) -> str:
+        self.call_count += 1
+        if self.delay > 0:
+            import asyncio
+            await asyncio.sleep(self.delay)
+        return json.dumps(VALID_TREE)
+
+
+def test_concurrent_create_mindmap_deduplicates_and_persists_single_record():
+    import asyncio
+    from httpx import ASGITransport, AsyncClient
+    from app.core.config import settings
+
+    provider = DelayedCountingAIProvider(delay=0.05)
+    app.dependency_overrides[get_ai_provider] = lambda: provider
+
+    client = TestClient(app)
+    document_id = _upload_ready_document(client)
+    guest_cookie = client.cookies.get(settings.guest_session_cookie_name)
+    assert guest_cookie is not None
+
+    async def _make_concurrent_requests():
+        transport = ASGITransport(app=app)
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            cookies={settings.guest_session_cookie_name: guest_cookie},
+        ) as async_client:
+            tasks = [
+                async_client.post(f"/api/v1/documents/{document_id}/mindmap"),
+                async_client.post(f"/api/v1/documents/{document_id}/mindmap"),
+            ]
+            return await asyncio.gather(*tasks)
+
+    try:
+        responses = asyncio.run(_make_concurrent_requests())
+        assert len(responses) == 2
+        for r in responses:
+            assert r.status_code == 201
+            assert r.json()["structure"]["title"] == "Photosynthesis"
+
+        assert responses[0].json()["id"] == responses[1].json()["id"]
+        assert provider.call_count == 1
+
+        db = SessionLocal()
+        try:
+            records = db.query(MindMap).filter(MindMap.document_id == document_id).all()
+            assert len(records) == 1
+        finally:
+            db.close()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_concurrent_create_mindmap_deducts_guest_quota_only_once():
+    import asyncio
+    from httpx import ASGITransport, AsyncClient
+    from app.core.config import settings
+    from app.db.models import GuestSession
+
+    provider = DelayedCountingAIProvider(delay=0.05)
+    app.dependency_overrides[get_ai_provider] = lambda: provider
+
+    client = TestClient(app)
+    document_id = _upload_ready_document(client)
+    guest_cookie = client.cookies.get(settings.guest_session_cookie_name)
+    assert guest_cookie is not None
+
+    async def _make_concurrent_guest_requests():
+        transport = ASGITransport(app=app)
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            cookies={settings.guest_session_cookie_name: guest_cookie},
+        ) as async_client:
+            tasks = [
+                async_client.post(f"/api/v1/documents/{document_id}/mindmap"),
+                async_client.post(f"/api/v1/documents/{document_id}/mindmap"),
+            ]
+            return await asyncio.gather(*tasks)
+
+    try:
+        responses = asyncio.run(_make_concurrent_guest_requests())
+        assert len(responses) == 2
+        for r in responses:
+            assert r.status_code == 201
+
+        # Check that guest's ai_generation_count was incremented by exactly 1
+        db = SessionLocal()
+        try:
+            guest = db.query(GuestSession).filter(GuestSession.id == guest_cookie).first()
+            assert guest is not None
+            assert guest.ai_generation_count == 1
+        finally:
+            db.close()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_create_mindmap_recovers_gracefully_from_integrity_error():
+    from sqlalchemy.exc import IntegrityError
+    from app.core.config import settings
+    from app.db.database import get_db
+    from app.db.models import GuestSession
+
+    client = TestClient(app)
+    document_id = _upload_ready_document(client)
+    guest_cookie = client.cookies.get(settings.guest_session_cookie_name)
+    assert guest_cookie is not None
+
+    winner_id = None
+    integrity_error_triggered = False
+
+    def _raced_get_db():
+        db = SessionLocal()
+        orig_commit = db.commit
+
+        def _raced_commit():
+            nonlocal winner_id, integrity_error_triggered
+            if any(isinstance(obj, MindMap) for obj in db.new):
+                winner_db = SessionLocal()
+                try:
+                    winner = MindMap(document_id=document_id, structure=VALID_TREE)
+                    winner_db.add(winner)
+                    winner_db.commit()
+                    winner_db.refresh(winner)
+                    winner_id = winner.id
+                finally:
+                    winner_db.close()
+                try:
+                    return orig_commit()
+                except IntegrityError:
+                    integrity_error_triggered = True
+                    raise
+            return orig_commit()
+
+        db.commit = _raced_commit
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_ai_provider] = lambda: FakeMindMapProvider()
+    app.dependency_overrides[get_db] = _raced_get_db
+    try:
+        response = client.post(f"/api/v1/documents/{document_id}/mindmap")
+        assert integrity_error_triggered is True
+        assert winner_id is not None
+        assert response.status_code == 201
+        body = response.json()
+        assert body["id"] == winner_id
+        assert body["structure"]["title"] == "Photosynthesis"
+
+        db = SessionLocal()
+        try:
+            records = db.query(MindMap).filter(MindMap.document_id == document_id).all()
+            assert len(records) == 1
+            assert records[0].id == winner_id
+
+            guest = db.query(GuestSession).filter(GuestSession.id == guest_cookie).first()
+            assert guest is not None
+            assert guest.ai_generation_count == 0
+        finally:
+            db.close()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_generate_mindmap_reraises_integrity_error_when_requery_returns_none():
+    import asyncio
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+    from app.services.mindmap_service import generate_mindmap_for_document
+
+    document_id = _seed_ready_document_with_text("Mitochondria generate ATP cleanly.")
+    db = SessionLocal()
+    try:
+        document = db.query(Document).filter(Document.id == document_id).first()
+        assert document is not None
+
+        orig_rollback = db.rollback
+        rollback_called = False
+
+        def _spied_rollback():
+            nonlocal rollback_called
+            rollback_called = True
+            return orig_rollback()
+
+        def _failing_commit():
+            raise IntegrityError("INSERT INTO mind_maps ...", {}, Exception("simulated constraint"))
+
+        db.rollback = _spied_rollback
+        db.commit = _failing_commit
+
+        with pytest.raises(IntegrityError):
+            asyncio.run(generate_mindmap_for_document(document, db, FakeMindMapProvider()))
+
+        assert rollback_called is True
+        assert db.query(MindMap).filter(MindMap.document_id == document_id).first() is None
+    finally:
+        db.close()
+
+
+def test_mindmap_document_lock_cleans_up_after_concurrent_waiters():
+    import asyncio
+    from httpx import ASGITransport, AsyncClient
+    from app.core.config import settings
+    from app.services import mindmap_service
+
+    client = TestClient(app)
+    document_id = _upload_ready_document(client)
+    guest_cookie = client.cookies.get(settings.guest_session_cookie_name)
+    assert guest_cookie is not None
+
+    observed_max_waiters = 0
+    observed_entry_id = None
+    first_entered = None
+    second_waiting_checked = False
+
+    class LockInspectingProvider(AIProvider):
+        async def generate_text(self, prompt: str) -> str:
+            nonlocal observed_max_waiters, observed_entry_id, second_waiting_checked
+            loop = asyncio.get_running_loop()
+            if first_entered is not None:
+                first_entered.set()
+            # Yield cleanly until concurrent waiter has incremented entry.waiters
+            for _ in range(100):
+                loop_locks = mindmap_service._mindmap_locks.get(loop, {})
+                entry = loop_locks.get(document_id)
+                if entry is not None:
+                    observed_entry_id = id(entry)
+                    observed_max_waiters = max(observed_max_waiters, entry.waiters)
+                    if entry.waiters >= 2:
+                        second_waiting_checked = True
+                        break
+                await asyncio.sleep(0.005)
+            return json.dumps(VALID_TREE)
+
+    provider = LockInspectingProvider()
+    app.dependency_overrides[get_ai_provider] = lambda: provider
+
+    async def _run_concurrent():
+        nonlocal first_entered
+        first_entered = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        transport = ASGITransport(app=app)
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            cookies={settings.guest_session_cookie_name: guest_cookie},
+        ) as async_client:
+            task1 = asyncio.create_task(async_client.post(f"/api/v1/documents/{document_id}/mindmap"))
+            await first_entered.wait()
+            task2 = asyncio.create_task(async_client.post(f"/api/v1/documents/{document_id}/mindmap"))
+            responses = await asyncio.gather(task1, task2)
+
+        # Verify cleanup inside the same running loop
+        remaining_loop_locks = mindmap_service._mindmap_locks.get(loop, {})
+        assert document_id not in remaining_loop_locks
+        return responses
+
+    try:
+        responses = asyncio.run(_run_concurrent())
+        assert len(responses) == 2
+        assert all(r.status_code == 201 for r in responses)
+        assert second_waiting_checked is True
+        assert observed_max_waiters == 2
+        assert observed_entry_id is not None
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_create_mindmap_502_provider_failure_consumes_zero_guest_quota():
+    from app.core.config import settings
+    from app.db.models import GuestSession
+
+    app.dependency_overrides[get_ai_provider] = lambda: FailingAIProvider()
+    client = TestClient(app)
+    document_id = _upload_ready_document(client)
+    guest_cookie = client.cookies.get(settings.guest_session_cookie_name)
+    assert guest_cookie is not None
+
+    try:
+        response = client.post(f"/api/v1/documents/{document_id}/mindmap")
+        assert response.status_code == 502
+
+        db = SessionLocal()
+        try:
+            guest = db.query(GuestSession).filter(GuestSession.id == guest_cookie).first()
+            assert guest is not None
+            assert guest.ai_generation_count == 0
+            assert db.query(MindMap).filter(MindMap.document_id == document_id).count() == 0
+        finally:
+            db.close()
+    finally:
+        app.dependency_overrides.clear()
