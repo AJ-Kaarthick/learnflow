@@ -1440,3 +1440,137 @@ The frontend workspace provides an accessible, responsive dashboard structured a
 - **Document Deletion Durability**: Relies on relational `ON DELETE SET NULL` foreign keys on `RevisionQuestion.source_document_id` and frozen question metadata (`evidence_snippet`, `evidence_metadata`). When an underlying source document is removed, historical mastery scores, question attempts, and review schedules remain intact while active launch recommendations for that document are safely suppressed.
 - **Strict Read-Only & Zero-Quota Invariant**: Zero LLM calls and zero database mutations occur during analytics fetching, preserving guest and user AI quotas exclusively for interactive generation features.
 
+---
+
+## Home Dashboard & Unified Learning Hub (V3 Milestone 6)
+
+The Home Dashboard (`frontend/src/pages/HomePage.jsx`, mounted at `#/home` and the default root route `#`) serves as the central operational hub of LearnFlow. It connects all four top-level workspaces—Study (`#/study`), Revision (`#/revision`), Chat (`#/chat`), and Progress (`#/progress`)—into a personalized, action-oriented experience for both guest and authenticated learners.
+
+### 1. Architectural Overview & Component Structure
+
+The Home Dashboard orchestrates six independent data streams without introducing any new backend endpoints, database models, or schema migrations:
+1. `GET /api/v1/documents`: Fetches learner documents sorted by `recently_opened` to populate the Continue Studying list (`last_opened_at`), Recent Activity feed, total library size, and onboarding eligibility.
+2. `GET /api/v1/revision/sessions`: Surfaces the most recent `in_progress` revision session for duplicate-free resumption and completed sessions for Recent Activity results review.
+3. `GET /api/v1/progress/summary`: Provides core high-level metrics (`total_attempted_questions`, `overall_attempt_accuracy`, `total_attempts`, `total_completed_sessions`).
+4. `GET /api/v1/progress/spaced-repetition`: Identifies overdue document reviews based on historical SM-2 intervals.
+5. `GET /api/v1/progress/recommendations`: Provides prioritized next actions (`spaced_review`, `weak_topic_practice`, `unrevised_document`); Home requests and renders up to 2 recommendations (`limit: 2`).
+6. `GET /api/v1/progress/weak-topics`: Fetches weak topics; Home filters and displays up to 2 practice-ready weak topics (`getTopWeakTopics(data, 2)`).
+
+```mermaid
+graph TD
+    subgraph Home_Dashboard ["Home Dashboard (#/home)"]
+        H_GREET["Greeting & 4-Way Quick Actions Grid"]
+        H_RESUME["In-Progress Revision Resume Card"]
+        H_ACTION["Action Center (Up to 2 Recs & 2 Weak Topics)"]
+        H_PULSE["Learning Pulse Ribbon (4 KPIs)"]
+        H_RECENT["Recent Activity & Continue Studying"]
+        H_ONBOARD["First-Run Onboarding (0 Docs)"]
+    end
+
+    subgraph Workspaces ["Destination Workspaces"]
+        STUDY["Study Workspace (#/study)"]
+        REVISION["Revision Workspace (#/revision)"]
+        CHAT["Chat Workspace (#/chat)"]
+        PROGRESS["Progress Workspace (#/progress)"]
+    end
+
+    H_GREET -->|Quick Actions| STUDY
+    H_GREET -->|Quick Actions| REVISION
+    H_GREET -->|Quick Actions| CHAT
+    H_GREET -->|Quick Actions| PROGRESS
+    H_RESUME -->|Resume In-Progress Session| REVISION
+    H_ACTION -->|Prefill Setup Handoff| REVISION
+    H_PULSE -->|View Full Analytics| PROGRESS
+    H_RECENT -->|Open Doc / Review Results| STUDY
+    H_RECENT -->|Review Completed Session| REVISION
+    H_ONBOARD -->|Upload First Document CTA| STUDY
+```
+
+### 2. Greeting, Identity Banner & 4-Way Quick Actions Grid
+
+- **Identity-Aware Greeting**: `formatGreetingTitle(identity)` and `getGreetingSubtitle(identity)` render an identity-tailored welcome header (supporting optional hour-based time-of-day greetings).
+- **Guest Session Callout**: Unauthenticated guest learners see a non-intrusive callout explaining browser-local persistence with `Create Account` and `Sign In` modal triggers.
+- **4-Way Quick Actions Grid**: Driven by `QUICK_ACTIONS` (`frontend/src/utils/homeState.js`), providing keyboard-accessible direct links to all four workspaces:
+  - **Study** (`#/study`): Summaries, flashcards, quizzes & visual concept maps.
+  - **Revision** (`#/revision`): Targeted practice sessions, exam quizzes & attempt history.
+  - **Chat** (`#/chat`): Grounded Q&A across one document or your entire library.
+  - **Progress** (`#/progress`): Topic mastery tracking, weak areas & spaced repetition schedules.
+
+### 3. Continue Where You Left Off & Revision Resumption / Review
+
+To minimize friction when returning to LearnFlow, Home highlights ongoing work cleanly:
+- **Continue Studying List**: Displays up to 5 documents with non-null `last_opened_at` timestamps. Clicking an item saves the active document ID via `saveActiveDocumentId(doc.id)` (`localStorage`) and navigates to `#/study`.
+- **In-Progress Revision Detection**: `extractInProgressSession(sessions)` scans `listRevisionSessions()` for the newest session where `status === "in_progress"`, enriching `answeredQuestions` via `getRevisionSession(candidate.id)` when needed and rendering an amber resume card with difficulty/mode badges and progress bar.
+- **Identity-Scoped Resumption Handoff**: Clicking `Resume Session` calls `savePendingRevisionResume(sessionId, identity)`, persisting an identity-scoped token under `learnflow_pending_revision_resume_v3` in `window.sessionStorage` (with in-memory fallback). `RevisionPage.jsx` delegates handoff coordination to `createRevisionHandoffController` (`frontend/src/utils/revisionHandoff.js`), which verifies identity scope, prevents StrictMode double-mount token loss or stuck loaders, uses generation counters + `AbortController` + a 15-second safety timeout, and routes `in_progress` sessions directly into `RevisionActiveRunner` without duplicating sessions.
+- **Completed Session Review via Recent Activity**: Completed revision sessions surfaced in the **Recent Activity** feed link to `#/revision` and invoke `savePendingRevisionResume(item.id, identity)`. When `RevisionPage.jsx` loads the session and detects `session.status === "completed"`, it routes via `handleReviewSession(session)` directly to `RevisionResultsView` (`viewMode === "results"`). Missing or failing session fetches set `resumeError` and fall back cleanly to Session History.
+
+### 4. Home Action Center: Adaptive Recommendations & Weak Areas
+
+Home integrates M5's 3-priority recommendation engine and weak-topic detection into a unified Action Center:
+- **Priority Recommendations Section**:
+  - Fetches and displays **up to 2** prioritized recommendations (`limit: 2`, `getTopRecommendations(data, 2)`) from `GET /api/v1/progress/recommendations` (`spaced_review`, `weak_topic_practice`, `unrevised_document`), prioritizing actionable items ahead of non-actionable ones.
+  - Normalizes both snake_case and camelCase keys and supports `action_payload` / `actionPayload` (`document_ids`, `mode`, `difficulty`, `question_count`, `question_type`, optional `topic_focus`).
+- **Focus Areas (Practice-Ready Weak Topics)**:
+  - Displays **up to 2** actionable weak topics (`getTopWeakTopics(data, 2)`) sorted by backend struggle ordering, scoped by `(document_id, topic_key)`.
+  - Empty State Copy: If no practice-ready weak topics qualify, displays truthful action-oriented copy: *"No practice-ready weak topics right now. Review your complete topic history and learning insights in Progress."*
+- **Targeted Revision Setup Handoff**:
+  - Clicking a recommendation (`Review Now`, `Practice Topic`, `Start Revision`) or weak-topic CTA (`Practice Topic →`) builds a canonical launch payload via `createLaunchPayloadFromRecommendation` / `createLaunchPayloadFromWeakTopic`, saves it via `savePendingRevisionLaunch(payload, identity)`, and navigates to `#/revision` (or surfaces an accessible `role="alert"` launch error banner if invalid).
+  - `#/revision` prefills setup (`viewMode === "launcher"`), validates hydrated documents strictly via `validateHydratedDocumentsForLaunch`, and waits for explicit user confirmation before calling `POST /api/v1/revision/sessions`.
+
+### 5. Learning Pulse KPI Ribbon & Source Schema Contracts
+
+The Learning Pulse ribbon (`frontend/src/components/LearningPulseRibbon.jsx`, `frontend/src/utils/homePulse.js`) provides four core metrics using existing read-only Progress endpoints:
+
+| KPI Metric | Frontend Label | Source API & Field / Derivation | Unassessed / Zero Fallback |
+| :--- | :--- | :--- | :--- |
+| **Questions Attempted** | Questions Attempted | `GET /api/v1/progress/summary` &rarr; `total_attempted_questions` | `0` when zero; `--` if null/undefined/negative |
+| **Overdue Reviews** | Overdue Reviews | `GET /api/v1/progress/spaced-repetition` &rarr; count of schedules where `is_due === true && is_actionable === true && !is_archived && has_history !== false` | `0` when array has no due items; `--` if null/non-array |
+| **Attempt Accuracy** | Attempt Accuracy | `GET /api/v1/progress/summary` &rarr; `overall_attempt_accuracy` | `--` when `total_attempts <= 0` or value is null/non-finite |
+| **Completed Sessions** | Completed Sessions | `GET /api/v1/progress/summary` &rarr; `total_completed_sessions` | `0` when zero; `--` if null/undefined/negative |
+
+- **Truthful Unassessed Fallback**: When `total_attempts <= 0`, Attempt Accuracy renders `--` rather than a misleading `0%`.
+- **Section Cohesion & Resilience**: Loads `getProgressSummary` and `getSpacedRepetitionSchedules({ includeUnreviewedActive: true })` via `Promise.all` with identity-scoped cancellation and a unified Retry banner.
+
+### 6. Recent Activity Feed & Timestamp Semantics
+
+The Recent Activity feed (`mergeRecentLearningActivity` in `frontend/src/utils/homePulse.js`) merges up to 5 chronological items across completed revision sessions and learner documents:
+- **Timestamp Semantics Invariant**:
+  - Documents with `doc.last_opened_at` appear labeled **`Studied`** using `doc.last_opened_at`.
+  - Documents without `last_opened_at` that have `doc.created_at` appear labeled **`Uploaded`** using `doc.created_at`—never mislabeled as studied (whereas **Continue Studying** separately filters strictly to `doc.last_opened_at`).
+  - Completed revision sessions (`status === "completed"` with `completed_at`) use `session.completed_at`.
+- **Calendar Date Formatting**: `formatActivityDate` formats timestamps into short UTC/locale calendar dates (`toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })`, e.g., `"Oct 22, 2026"`).
+
+### 7. First-Run Onboarding State
+
+When a new user or guest learner has an empty library:
+- **Activation Rule**: Renders **only when** `loadingDocs === false`, `docsError === null`, and `allDocuments.length === 0`.
+- **Onboarding Guide**: Displays a 3-step introductory walkthrough (`Upload a document`, `Study & generate`, `Test knowledge`) with an `Upload First Document` CTA to `#/study`.
+- **State Suppression**: Never displayed when `allDocuments.length > 0`, during loading, or when document loading errors occur.
+
+### 8. Strict Read-Only & Zero-Quota Invariant
+
+- Navigating to or refreshing Home issues only read-only `GET` requests (`/documents`, `/revision/sessions`, `/progress/summary`, `/progress/spaced-repetition`, `/progress/recommendations`, `/progress/weak-topics`).
+- Zero AI provider calls and zero database mutations occur from viewing Home.
+
+### 9. Identity Isolation, Concurrency & Lifecycle Safety
+
+- **Generation Counters & Identity Binding**: `HomePage.jsx` binds `currentScope = getIdentityScope(identity)` and increments per-section generation refs (`recGenRef`, `weakTopicsGenRef`, `pulseGenRef`), validating `isRequestCurrent` before committing async responses and aborting old requests via `AbortController` on identity transitions.
+- **SessionStorage Handoff Tokens**: One-shot handoff tokens are stored in `window.sessionStorage` (with in-memory fallback) under `learnflow_pending_revision_launch_v3` and `learnflow_pending_revision_resume_v3`, keyed by identity scope.
+- **StrictMode-Safe Revision Handoff**: `createRevisionHandoffController` (`frontend/src/utils/revisionHandoff.js`) preserves unsettled tokens across StrictMode simulated unmount → remount, aborts stale fetches on real identity changes, clears spinners reliably, and rejects stale `hydrateDocumentIds` completions.
+- **Concurrent MindMap Protection**: `generate_mindmap_for_document` (`backend/app/services/mindmap_service.py`) uses a ref-counted per-document `asyncio.Lock` stored in a `WeakKeyDictionary` per event loop (`_acquire_document_lock`) plus `IntegrityError` rollback and re-query recovery so concurrent MindMap requests persist a single record and deduct guest quota at most once (`routes_mindmap.py`).
+
+### 10. Cross-Phase Integration Verification (`test_m6_integration.py`)
+
+A dedicated integration test suite (`backend/tests/test_m6_integration.py`, 12 tests) verifies cross-phase contracts and invariants:
+1. `test_home_endpoints_identity_isolation`: Strict guest vs user resource isolation across all 6 Home endpoints.
+2. `test_home_endpoints_consume_zero_ai_quota`: Guarantees zero AI provider calls using `BombAIProvider`.
+3. `test_home_dashboard_view_causes_zero_db_mutations`: Snapshot row-count verification across `Document`, `RevisionSession`, `RevisionQuestion`, and `RevisionAttempt`.
+4. `test_in_progress_revision_session_surfacing_and_idempotent_resume`: Detection and idempotent detail fetch.
+5. `test_completed_revision_session_surfacing_for_review`: Results review data availability.
+6. `test_recommendation_and_weak_topic_launch_contracts`: Payload validation, `topic_focus` propagation, and 201 targeted session creation.
+7. `test_learning_pulse_kpi_agreement_and_zero_attempt_semantics`: Schema adherence (`total_attempted_questions`, `total_completed_sessions`, `total_attempts`, `overall_attempt_accuracy`) and 0-attempt fallback contract.
+8. `test_spaced_repetition_due_review_filtering`: Exclusion of unreviewed active docs and non-due schedules.
+9. `test_activity_feed_timestamp_semantics`: Preservation of `created_at` vs `last_opened_at` semantics.
+10. `test_first_run_onboarding_condition`: Zero documents vs returning learners.
+11. `test_cross_identity_session_switching_leakage_protection`: Cookie switching isolation.
+12. `test_m5_and_m6_coexistence_and_compatibility`: Coexistence across M5 progress endpoints and M6 Home queries.

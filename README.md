@@ -46,6 +46,12 @@ LearnFlow is an AI-powered study workspace that transforms PDF, DOCX, PPTX, and 
 - Spaced repetition review schedules with SM-2 intervals and overdue urgency tracking
 - Targeted Revision practice with explicit `topic_focus` and one-click recommendation handoff
 - Zero-quota, read-only progress analytics requiring zero database migrations
+- Personalized Home Dashboard (`#/home` / `#`) with identity greeting, quick actions, and first-run onboarding guide
+- In-progress Revision resumption card and Recent Activity completed-session review handoff surfaced on Home
+- Integrated Action Center featuring 3-priority adaptive recommendations and actionable weak-topic practice
+- Learning Pulse KPI ribbon displaying 4 core metrics (Questions Attempted, Overdue Reviews, Attempt Accuracy, Completed Revision Sessions)
+- Recent activity feed with honest timestamp semantics (`last_opened_at` for studied items, `created_at` for uploaded items)
+- Zero-quota, read-only Home dashboard consuming zero AI quota and causing zero database mutations
 
 ---
 
@@ -115,6 +121,14 @@ LearnFlow currently supports:
 - 💡 3-priority adaptive recommendation engine (due spaced review, weak-topic practice, unrevised active documents)
 - 🎯 Targeted Revision generation with verifiable evidence grounding and strict fallback
 - ⚡ Strict zero-quota, read-only analytics with zero database migrations
+- 🏠 Personalized Home Dashboard (`#/home` / `#`) serving as the central learning hub
+- 👋 Time-aware greeting, identity banner, and one-click quick actions to Study, Revision, Chat, and Progress
+- 🚀 In-progress Revision resume card and Recent Activity completed-session review handoff with identity scoping
+- ⚡ Home Action Center surfacing 3-priority adaptive recommendations and practice-ready weak topics
+- 📊 Learning Pulse KPI ribbon with unassessed `--` fallback and retry handling
+- 🕒 Recent activity feed distinguishing study timestamps (`last_opened_at`, labeled `Studied`) from upload timestamps (`created_at`, labeled `Uploaded`)
+- 🌟 Dedicated first-run onboarding state for new learners with zero documents
+- 🔒 Strict identity isolation and generation-guarded state transitions between guest and authenticated users
 
 ---
 
@@ -706,13 +720,19 @@ LearnFlow currently supports:
 - Released as [v3.0.0-m5](https://github.com/AJ-Kaarthick/learnflow/releases/tag/v3.0.0-m5)
 
 #### Milestone 6 — Home & Personalized Dashboard
-- Continue where you left off
-- Progress summary
-- Recommended next actions
-- Weak areas
-- Recent activity
-- Personalized quick actions
-- Guest and signed-in home states
+- Personalized Home Dashboard (`#/home` / `#`) serving as the central learning hub for guest and authenticated learners
+- Dynamic time-aware greeting ("Welcome" / time-of-day helper) and identity indicator with account status
+- 4-way Quick Actions grid for rapid navigation to Study, Revision, Chat, and Progress workspaces
+- "Continue Where You Left Off" (`Continue studying`) document list showing recently opened documents (`last_opened_at`)
+- In-progress Revision session detection (`status === "in_progress"`) and duplicate-free resumption handoff with identity scoping
+- Completed Revision session review handoff surfaced via Recent Activity into Revision results through identity-scoped `#/revision` resume tokens
+- Home Action Center surfacing up to 2 prioritized adaptive recommendations (due reviews, weak topics, unrevised documents)
+- Focus Areas section displaying up to 2 practice-ready weak topics with struggle metrics and one-click targeted Revision setup handoff (prefills Revision setup without auto-starting a session)
+- Learning Pulse ribbon displaying 4 core metrics (Questions Attempted, Overdue Reviews, Attempt Accuracy, Completed Revision Sessions) with truthful `--` unassessed fallback
+- Recent activity feed formatting short calendar dates and distinguishing document study times (`last_opened_at`, labeled `Studied`) from upload timestamps (`created_at`, labeled `Uploaded`)
+- First-run onboarding empty state strictly displayed when a learner has zero uploaded documents
+- Comprehensive cross-phase integration test suite (`backend/tests/test_m6_integration.py`, 12 tests) verifying identity isolation, zero AI quota, database immutability, resumption idempotency, and timestamp semantics
+- **Status**: Phase 5 implementation, pre-QA hardening, automated verification, and manual browser QA passed; verified for `v3.0.0-m6` release publication
 
 #### Milestone 7 — Sharing & Learning Material Export
 - Share revision results
@@ -854,6 +874,5 @@ npm run dev
 
 ### Planned
 
-- V3 Milestone 6 — Home & Personalized Dashboard
 - V3 Milestone 7 — Sharing & Learning Material Export
 - V3 Milestone 8 — Production & Deployment

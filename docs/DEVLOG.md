@@ -2679,3 +2679,84 @@ Build a comprehensive, persistent learning intelligence and adaptive recommendat
 ## Result
 
 LearnFlow V3 Milestone 5 is complete and released. Implementation, automated verification, manual browser QA, and release publication are complete across all five phases. LearnFlow provides a robust, persistent learning intelligence suite featuring recency-decayed mastery estimation, weak-topic detection, spaced repetition review scheduling, a 3-priority adaptive recommendation engine, targeted Revision generation, and a dedicated Progress workspace (`#/progress`), published under release [`v3.0.0-m5`](https://github.com/AJ-Kaarthick/learnflow/releases/tag/v3.0.0-m5).
+
+
+## V3 — Milestone 6: Home & Personalized Dashboard
+
+LearnFlow V3 Milestone 6 introduces a unified, personalized Home Dashboard (`#/home` / `#`) that connects the multi-document Study workspace (`#/study`), Revision practice workspace (`#/revision`), and the Progress workspace (`#/progress`). The dashboard provides immediate study continuity, in-progress Revision resumption, adaptive next actions, actionable weak-topic practice, a 4-metric Learning Pulse KPI ribbon, a recent activity feed with honest timestamp semantics, and a dedicated first-run onboarding empty state for new learners.
+
+### Features Completed
+
+#### Phase 1 — Home Dashboard Foundation, Greeting & Quick Actions Grid (`69aefa2`)
+- Personalized Home Dashboard mounted at `#/home` and the default root route `#`.
+- Identity-aware welcome greeting (`formatGreetingTitle` with optional time-of-day prefix).
+- Guest session callout distinguishing guest learners (with `Create Account` / `Sign In` triggers) from authenticated users.
+- 4-way Quick Actions grid (`QUICK_ACTIONS`) providing keyboard-accessible direct links to Study (`#/study`), Revision (`#/revision`), Chat (`#/chat`), and Progress (`#/progress`).
+- Frontend unit and integration tests verifying rendering, greeting calculations, and navigation routes.
+
+#### Phase 2 — Continue Where You Left Off & In-Progress Revision Resume (`a8b263b`)
+- "Continue studying" document list showing recently studied documents (`last_opened_at`) with direct handoff to `#/study`.
+- In-progress Revision session detection (`status === "in_progress"` via `extractInProgressSession`) and amber resume card.
+- Duplicate-free resumption handoff using identity-scoped `learnflow_pending_revision_resume_v3` tokens in `window.sessionStorage`.
+- Completed Revision session results review accessed via Recent Activity items using the same identity-scoped `#/revision` resume handoff (`session.status === "completed"` → `handleReviewSession`).
+
+#### Phase 3 — Adaptive Next Actions & Weak Areas Integration (`0ec1285`, `42c6fe4`, `1f869bc`)
+- Home Action Center displaying up to 2 prioritized adaptive recommendations from M5 (`spaced_review`, `weak_topic_practice`, `unrevised_document`).
+- Focus Areas section showing up to 2 practice-ready weak topics with struggle index metrics.
+- One-click targeted Revision setup handoff via canonical `learnflow_pending_revision_launch_v3` payloads (`savePendingRevisionLaunch` in `window.sessionStorage`, prefilling Revision setup without auto-starting a session).
+- Hardened identity isolation (`42c6fe4`): Generation counter and scope binding across retry handlers (`retryRecommendations`, `retryWeakTopics`) to prevent cross-identity stale data leaks.
+- Copy correction (`1f869bc`): Honest, action-oriented empty-state copy when no practice-ready weak topics are available, pointing learners to Progress.
+
+#### Phase 4 — Learning Pulse, Recent Activity & First-Run Empty States (`507e971`)
+- Learning Pulse ribbon displaying 4 core metrics: Questions Attempted, Overdue Reviews, Attempt Accuracy, and Completed Sessions.
+- Truthful `--` unassessed fallback when total attempts is 0 (preventing misleading `0%` accuracy).
+- Cohesive section error boundary with localized retry capability.
+- Recent activity feed formatting short calendar dates (`"Oct 22, 2026"`) and distinguishing studied documents (`last_opened_at`, labeled `Studied`) from unopened uploaded documents (`created_at`, labeled `Uploaded`), while Continue Studying strictly filters `last_opened_at`.
+- Dedicated first-run onboarding empty state strictly activated when documents load successfully and the library has 0 documents, featuring a 3-step walkthrough and CTA to `#/study`.
+
+#### Phase 5 Stage A & Pre-QA Hardening
+- Comprehensive cross-phase integration test suite (`backend/tests/test_m6_integration.py`, 12 tests) verifying identity isolation, zero AI quota (`BombAIProvider`), zero DB mutations, resumption idempotency, completed-session review data, launch payload contracts, Learning Pulse schemas, spaced-repetition filtering, `created_at` vs `last_opened_at` semantics, onboarding gating, cookie switching, and M5/M6 coexistence.
+- **Pre-QA Hardening & Corrective Fixes**:
+  1. Recommendation & weak-topic handoff normalization (`snake_case`/`camelCase` interoperability across `homeState.js` and `progressState.js`) plus accessible `role="alert"` launch error banners in `HomePage.jsx`.
+  2. Revision resume & launch lifecycle hardening (`frontend/src/utils/revisionHandoff.js` StrictMode-safe `createRevisionHandoffController`, `AbortController`, generation tracking, identity-scope guards, 15-second safety timeout, hydration race guard, and 9 executable lifecycle regression tests in `RevisionPage.test.js`).
+  3. Concurrent MindMap generation hardening (ref-counted `WeakKeyDictionary` per-loop/document lock `_acquire_document_lock` in `mindmap_service.py`, genuine `IntegrityError` rollback/re-query/re-raise recovery, single guest quota deduction in `routes_mindmap.py`, and concurrency/lock-cleanup/502-quota tests in `test_mindmap.py`).
+- Updated documentation in `README.md`, `docs/architecture.md`, and `docs/DEVLOG.md`.
+
+### Learned
+
+- **Timestamp Semantics Separation**: In a personalized learning platform, document creation (`created_at`) represents file ingestion, whereas document activity (`last_opened_at`) represents active engagement. Mislabling upload dates as study activity creates misleading learner momentum.
+- **Section-Level Cohesion vs Component Fragmentation**: The Learning Pulse represents a cohesive summary ribbon. Grouping summary and spaced-repetition requests via `Promise.all` with a unified section error state provides a cleaner UX than partially broken or staggered metric cards.
+- **Starlette TestClient Cookie Persistence**: In pytest integration suites, Starlette's `TestClient` preserves session cookies across calls if not explicitly cleared with `client.cookies.clear()`, which can mask or cause false positives in identity-isolation tests.
+- **Strict Onboarding Gating**: An onboarding empty state must be gated strictly on successful query resolution (`loadingDocs == false`, `docsError == null`) and zero items (`documents.length === 0`). Displaying onboarding during loading or transient fetch errors causes jarring UI flickering.
+
+### Problems Faced
+
+- **Document Model Column Mismatch in Tests**: During integration test setup, `Document` model was initially assumed to have a `character_count` column. In the actual model, character count is computed dynamically in schemas.
+- **RevisionAttempt Model Column Mismatch**: `RevisionAttempt` uses `submitted_answer`, not `user_answer`.
+- **Targeted Revision AI Grounding**: `revision_service.py` strictly validates that generated question evidence snippets exist verbatim in `doc.extracted_text`. Using dummy text in mocked providers triggered 502 grounding errors during integration tests.
+- **Retry Handler Race Conditions**: Initial retry handlers in `HomePage.jsx` lacked generation counters, allowing responses from slower retries to overwrite newer requests or leak across identity switches.
+- **Weak-Topic Empty Copy Ambiguity**: The initial weak-topic empty state claimed "Your revision performance and topic mastery are on track", which was untrue when historical weak topics existed but were merely unactionable due to unready or archived documents.
+
+### Solutions
+
+- Corrected `create_test_document` helper in `test_m6_integration.py` to match the exact `Document` model columns.
+- Updated attempt creation to use `submitted_answer`.
+- Initialized `TargetedRevisionAIProvider` with actual document extracted text, ensuring LLM mock responses pass verifiable evidence checks.
+- Hardened `retryRecommendations` and `retryWeakTopics` with generation counters and identity scope comparisons in `HomePage.jsx` (`42c6fe4`).
+- Replaced misleading empty-state copy with honest, action-oriented text directing learners to Progress (`1f869bc`).
+
+### Verification
+
+- Focused MindMap & M6 backend integration tests: **29 passed** in 6.66s (`tests/test_mindmap.py` 17 passed, `tests/test_m6_integration.py` 12 passed)
+- Full backend regression suite: **744 passed, 5 skipped** in 85.03s (5 PostgreSQL tests skipped because `POSTGRES_TEST_DATABASE_URL` is unset: 1 in `test_revision_models.py`, 3 in `test_sqlite_to_postgres.py`, and 1 module-level skip in `test_postgres_compatibility.py`)
+- Focused frontend handoff tests: **125 passed, 0 failed** in 389.40ms
+- Full frontend test suite: **403 passed, 0 failed** in 1770.81ms (`npm test`)
+- Production frontend build: **successful** in 1.54s (`npm run build`, 1072 modules transformed, 0 errors)
+- Database schema: single Alembic head **`74eb271ec556`**, 0 new migrations, 0 new dependencies
+- Manual browser QA: **Passed** (verified across Home Action Center handoffs, StrictMode-safe Revision resume/results routing, concurrent MindMap generation, Learning Pulse, Recent Activity, and first-run onboarding)
+- M6 release tag & publication: **Pending release publication** (`v3.0.0-m6`)
+- Repository status: `git diff --check` clean, zero blockers
+
+### Result
+
+LearnFlow V3 Milestone 6 Phase 5 is complete and verified for `v3.0.0-m6` release. Implementation, pre-QA hardening, automated verification, and manual browser QA passed across all five phases; release publication is ready to proceed.
