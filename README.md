@@ -719,7 +719,10 @@ LearnFlow currently supports:
 - Manual browser QA passed: Activity timeline score markers stay strictly anchored during hover, and Progress dashboard updates dynamically across session completion and page reloads
 - Released as [v3.0.0-m5](https://github.com/AJ-Kaarthick/learnflow/releases/tag/v3.0.0-m5)
 
-#### Milestone 6 — Home & Personalized Dashboard
+#### Milestone 6 — Home & Personalized Dashboard ✅
+
+*Status: Completed and released as [v3.0.0-m6](https://github.com/AJ-Kaarthick/learnflow/releases/tag/v3.0.0-m6).*
+
 - Personalized Home Dashboard (`#/home` / `#`) serving as the central learning hub for guest and authenticated learners
 - Dynamic time-aware greeting ("Welcome" / time-of-day helper) and identity indicator with account status
 - 4-way Quick Actions grid for rapid navigation to Study, Revision, Chat, and Progress workspaces
@@ -732,7 +735,7 @@ LearnFlow currently supports:
 - Recent activity feed formatting short calendar dates and distinguishing document study times (`last_opened_at`, labeled `Studied`) from upload timestamps (`created_at`, labeled `Uploaded`)
 - First-run onboarding empty state strictly displayed when a learner has zero uploaded documents
 - Comprehensive cross-phase integration test suite (`backend/tests/test_m6_integration.py`, 12 tests) verifying identity isolation, zero AI quota, database immutability, resumption idempotency, and timestamp semantics
-- **Status**: Phase 5 implementation, pre-QA hardening, automated verification, and manual browser QA passed; verified for `v3.0.0-m6` release publication
+- Released as [v3.0.0-m6](https://github.com/AJ-Kaarthick/learnflow/releases/tag/v3.0.0-m6)
 
 #### Milestone 7 — Sharing & Learning Material Export
 - Share revision results
@@ -871,6 +874,7 @@ npm run dev
 - V3 Milestone 3 — Study Experience 2.0 (Learn Mode & Visualize Mode)
 - V3 Milestone 4 — Revision Experience 2.0 (Sessions, Attempt Tracking, Results Review)
 - V3 Milestone 5 — Learning Intelligence & Progress ([v3.0.0-m5](https://github.com/AJ-Kaarthick/learnflow/releases/tag/v3.0.0-m5))
+- V3 Milestone 6 — Home & Personalized Dashboard ([v3.0.0-m6](https://github.com/AJ-Kaarthick/learnflow/releases/tag/v3.0.0-m6))
 
 ### Planned
 

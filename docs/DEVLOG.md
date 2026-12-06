@@ -2754,9 +2754,9 @@ LearnFlow V3 Milestone 6 introduces a unified, personalized Home Dashboard (`#/h
 - Production frontend build: **successful** in 1.54s (`npm run build`, 1072 modules transformed, 0 errors)
 - Database schema: single Alembic head **`74eb271ec556`**, 0 new migrations, 0 new dependencies
 - Manual browser QA: **Passed** (verified across Home Action Center handoffs, StrictMode-safe Revision resume/results routing, concurrent MindMap generation, Learning Pulse, Recent Activity, and first-run onboarding)
-- M6 release tag & publication: **Pending release publication** (`v3.0.0-m6`)
+- M6 release tag & publication: **Published** ([`v3.0.0-m6`](https://github.com/AJ-Kaarthick/learnflow/releases/tag/v3.0.0-m6)) on commit `93df469`
 - Repository status: `git diff --check` clean, zero blockers
 
 ### Result
 
-LearnFlow V3 Milestone 6 Phase 5 is complete and verified for `v3.0.0-m6` release. Implementation, pre-QA hardening, automated verification, and manual browser QA passed across all five phases; release publication is ready to proceed.
+LearnFlow V3 Milestone 6 is complete and released. Implementation, pre-QA hardening, automated verification, manual browser QA, and release publication are complete across all five phases, published under release [`v3.0.0-m6`](https://github.com/AJ-Kaarthick/learnflow/releases/tag/v3.0.0-m6).
