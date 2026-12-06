@@ -3,7 +3,19 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { isRequestCurrent } from "../utils/homeState.js";
+import {
+  getRecommendationActionText,
+  getTopRecommendations,
+  getTopWeakTopics,
+  isRequestCurrent,
+} from "../utils/homeState.js";
+import {
+  createLaunchPayloadFromRecommendation,
+  createLaunchPayloadFromWeakTopic,
+  savePendingRevisionLaunch,
+  consumePendingRevisionLaunch,
+} from "../utils/progressState.js";
+import { routeHref, ROUTES } from "../router/useHashRoute.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -397,4 +409,163 @@ test("24. Simulation: Learning Pulse retry followed by identity switch rejects s
 
   assert.equal(displayedSummary, null, "Stale Identity 1 pulse must not overwrite Identity 2 state");
   assert.equal(pulseError, null);
+});
+
+test("20. HomePage recommendation launch handoff converts normalized getTopRecommendations result to canonical pending launch", () => {
+  const rawApiRecommendations = [
+    {
+      id: "rec-sr-1",
+      type: "spaced_review",
+      priority: 1,
+      title: "Review Due: Molecular Biology",
+      reason: "Spaced review interval reached (streak: 2, interval: 3d).",
+      document_id: "doc-bio-101",
+      document_title: "Molecular Biology",
+      is_archived: false,
+      is_actionable: true,
+      topic_focus: null,
+      urgency: 1.65,
+      action_payload: {
+        document_ids: ["doc-bio-101"],
+        mode: "practice",
+        difficulty: "intermediate",
+        question_count: 5,
+        question_type: "multiple_choice",
+        topic_focus: null,
+      },
+    },
+  ];
+
+  // 1. Home normalizes recommendations via getTopRecommendations
+  const normalizedRecs = getTopRecommendations(rawApiRecommendations, 1);
+  assert.equal(normalizedRecs.length, 1);
+  const rec = normalizedRecs[0];
+
+  // 2. Action text for spaced review is "Review Now"
+  assert.equal(getRecommendationActionText(rec), "Review Now");
+
+  // 3. createLaunchPayloadFromRecommendation extracts the canonical payload from normalized item
+  const payload = createLaunchPayloadFromRecommendation(rec);
+  assert.ok(payload, "Payload must be created from normalized recommendation");
+  assert.deepEqual(payload.document_ids, ["doc-bio-101"]);
+  assert.equal(payload.mode, "practice");
+  assert.equal(payload.difficulty, "intermediate");
+  assert.equal(payload.question_count, 5);
+  assert.equal(payload.question_type, "multiple_choice");
+  assert.equal(payload.topic_focus, null);
+
+  // 4. Save to pending revision launch with learner identity
+  const testIdentity = { type: "user", id: "user-test-m6" };
+  const saved = savePendingRevisionLaunch(payload, testIdentity);
+  assert.equal(saved, true);
+
+  // 5. Revision consumes the payload for setup prefill (one-shot)
+  const consumed = consumePendingRevisionLaunch(testIdentity);
+  assert.deepEqual(consumed, payload);
+
+  // Consumed one-shot: second consumption returns null
+  assert.equal(consumePendingRevisionLaunch(testIdentity), null);
+});
+
+test("21. HomePage spaced-review recommendation launches with correct document selection and setup configuration", () => {
+  const rawSpacedReview = {
+    id: "rec-sr-2",
+    type: "spaced_review",
+    document_id: "doc-chem-201",
+    document_title: "Organic Chemistry",
+    is_archived: false,
+    is_actionable: true,
+    action_payload: {
+      document_ids: ["doc-chem-201"],
+      mode: "quiz",
+      difficulty: "advanced",
+      question_count: 10,
+      question_type: "multiple_choice",
+      topic_focus: null,
+    },
+  };
+
+  const topRecs = getTopRecommendations([rawSpacedReview], 1);
+  const rec = topRecs[0];
+  const payload = createLaunchPayloadFromRecommendation(rec);
+
+  assert.ok(payload);
+  assert.deepEqual(payload.document_ids, ["doc-chem-201"]);
+  assert.equal(payload.mode, "quiz");
+  assert.equal(payload.difficulty, "advanced");
+  assert.equal(payload.question_count, 10);
+  assert.equal(payload.question_type, "multiple_choice");
+  assert.equal(payload.topic_focus, null);
+});
+
+test("22. HomePage weak-topic handoff remains functional with topic focus and document id", () => {
+  const rawWeakTopics = [
+    {
+      topic_key: "photosynthesis",
+      topic_display: "Photosynthesis Reactions",
+      document_id: "doc-bio-101",
+      document_title: "Molecular Biology",
+      is_archived: false,
+      is_actionable: true,
+      struggle_index: 3.2,
+      mastery_score: 0.45,
+    },
+  ];
+
+  const topWeak = getTopWeakTopics(rawWeakTopics, 1);
+  assert.equal(topWeak.length, 1);
+  const topic = topWeak[0];
+
+  const payload = createLaunchPayloadFromWeakTopic({
+    document_id: topic.documentId || topic.document_id,
+    topic_display: topic.topicDisplay || topic.topic_display,
+    topic_key: topic.topicKey || topic.topic_key,
+  });
+
+  assert.ok(payload);
+  assert.deepEqual(payload.document_ids, ["doc-bio-101"]);
+  assert.equal(payload.mode, "practice");
+  assert.equal(payload.topic_focus, "Photosynthesis Reactions");
+});
+
+test("23. HomePage launch displays accessible error and avoids navigation on invalid recommendation or invalid payload", () => {
+  const source = readFileSync(join(__dirname, "./HomePage.jsx"), "utf-8");
+
+  // Error state hooks present
+  assert.match(source, /recommendationLaunchError/);
+  assert.match(source, /weakTopicLaunchError/);
+
+  // Accessible alert banners rendered
+  assert.match(source, /role="alert"/);
+  assert.match(source, /\{recommendationLaunchError && \(/);
+  assert.match(source, /\{weakTopicLaunchError && \(/);
+
+  // Dismiss buttons available
+  assert.match(source, /setRecommendationLaunchError\(null\)/);
+  assert.match(source, /setWeakTopicLaunchError\(null\)/);
+
+  // Invalid payload returns null and sets error
+  const invalidRec = {
+    documentId: null,
+    actionPayload: { document_ids: [] },
+  };
+  const payload = createLaunchPayloadFromRecommendation(invalidRec);
+  assert.equal(payload, null);
+});
+
+test("24. HomePage recommendation launch handoff does NOT create or start a Revision session until user explicitly starts it", () => {
+  const revisionSource = readFileSync(join(__dirname, "./RevisionPage.jsx"), "utf-8");
+
+  // RevisionPage consumes pendingLaunch to set viewMode to "launcher" and prefill setup state
+  assert.match(revisionSource, /const pendingLaunch = consumePendingRevisionLaunch\(identity\);/);
+  assert.match(revisionSource, /setViewMode\("launcher"\);/);
+  assert.match(revisionSource, /setSetupState\(/);
+
+  // Session creation API is invoked ONLY inside handleStartSession, not in consumption effect
+  assert.match(revisionSource, /async function handleStartSession\(payload\)/);
+  assert.doesNotMatch(
+    revisionSource,
+    /consumePendingRevisionLaunch[\s\S]{0,100}createRevisionSession/,
+    "consumePendingRevisionLaunch must not trigger session creation automatically"
+  );
 });

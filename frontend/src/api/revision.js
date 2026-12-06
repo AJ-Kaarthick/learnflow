@@ -76,10 +76,12 @@ export async function listRevisionSessions() {
  * Retrieves full details for a specific revision session, including questions and attempts.
  *
  * @param {string} sessionId
+ * @param {Object} [options] - Optional fetch options, e.g. signal for AbortController
  * @returns {Promise<Object>} RevisionSessionDetailResponse
  */
-export async function getRevisionSession(sessionId) {
-  const response = await apiFetch(`${API_BASE_URL}/api/v1/revision/sessions/${sessionId}`);
+export async function getRevisionSession(sessionId, options = {}) {
+  const fetchOptions = { ...options };
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/revision/sessions/${sessionId}`, fetchOptions);
 
   if (!response.ok) {
     throw await parseErrorResponse(response, `Could not load revision session (status ${response.status})`);

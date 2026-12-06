@@ -248,15 +248,24 @@ export function getTopRecommendations(recommendations, max = 2) {
       title,
       reason,
       documentId,
+      document_id: documentId,
       documentTitle,
+      document_title: documentTitle,
       isArchived,
+      is_archived: isArchived,
       isActionable,
+      is_actionable: isActionable,
       topicFocus,
+      topic_focus: topicFocus,
       urgency,
       dueDate,
+      due_date: dueDate,
       struggleIndex,
+      struggle_index: struggleIndex,
       masteryScore,
+      mastery_score: masteryScore,
       actionPayload: rec.action_payload || null,
+      action_payload: rec.action_payload || null,
     });
   }
 
@@ -394,16 +403,27 @@ export function getTopWeakTopics(weakTopics, max = 2) {
 
     sanitized.push({
       topicKey: wt.topic_key || topicDisplay,
+      topic_key: wt.topic_key || topicDisplay,
       topicDisplay,
+      topic_display: topicDisplay,
       documentId,
+      document_id: documentId,
       documentTitle,
+      document_title: documentTitle,
       isArchived,
+      is_archived: isArchived,
       isActionable,
+      is_actionable: isActionable,
       struggleIndex,
+      struggle_index: struggleIndex,
       masteryScore,
+      mastery_score: masteryScore,
       masteryTier,
+      mastery_tier: masteryTier,
       totalAttempts,
+      total_attempts: totalAttempts,
       distinctQuestions,
+      distinct_attempted_questions: distinctQuestions,
     });
   }
 

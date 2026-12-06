@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRevisionSession, getRevisionSession } from "../api/revision.js";
 import RevisionActiveRunner from "../components/RevisionActiveRunner.jsx";
 import RevisionHistoryView from "../components/RevisionHistoryView.jsx";
@@ -8,6 +8,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { hydrateDocumentIds } from "../utils/documentHydration.js";
 import {
   consumePendingRevisionLaunch,
+  getIdentityScope,
   validateHydratedDocumentsForLaunch,
 } from "../utils/progressState.js";
 import {
@@ -15,6 +16,7 @@ import {
   createInitialSetupState,
   prepareRetakeSetup,
 } from "../utils/revisionState.js";
+import { createRevisionHandoffController } from "../utils/revisionHandoff.js";
 
 /**
  * Top-level page for Revision Experience 2.0 (V3 Milestone 4 Phase 4).
@@ -40,6 +42,70 @@ function RevisionPage() {
   const [setupState, setSetupState] = useState(() => createInitialSetupState());
   const [selectedDocuments, setSelectedDocuments] = useState([]);
 
+  // StrictMode-safe lifecycle controller for pending Revision resume and launch handoffs
+  const handoffControllerRef = useRef(null);
+  if (!handoffControllerRef.current) {
+    handoffControllerRef.current = createRevisionHandoffController({
+      getRevisionSession,
+      hydrateDocumentIds,
+      validateHydratedDocumentsForLaunch,
+      onResumeStart: () => {
+        setIsResuming(true);
+        setResumeError(null);
+      },
+      onResumeSuccess: (session) => {
+        if (session && session.status === "in_progress") {
+          handleResumeSession(session);
+        } else if (session && session.status === "completed") {
+          handleReviewSession(session);
+        } else {
+          setViewMode("history");
+        }
+      },
+      onResumeError: (message) => {
+        setResumeError(message || "Could not resume the revision session.");
+        setViewMode("history");
+      },
+      onResumeEnd: () => {
+        setIsResuming(false);
+      },
+      onLaunchApplySetup: (pendingLaunch) => {
+        setViewMode("launcher");
+        setHydrationError(null);
+        setSetupState((prev) => ({
+          ...prev,
+          mode: pendingLaunch.mode || prev.mode,
+          difficulty: pendingLaunch.difficulty || prev.difficulty,
+          questionCount: pendingLaunch.question_count || prev.questionCount,
+          questionType: pendingLaunch.question_type || prev.questionType,
+          topicFocus: pendingLaunch.topic_focus || "",
+        }));
+      },
+      onLaunchHydrateResult: (validation) => {
+        if (validation.isValid) {
+          setSelectedDocuments(validation.validDocs);
+          setHydrationError(null);
+        } else {
+          // Strictly reject partial sets or missing/unready docs; zero silent drops
+          setSelectedDocuments([]);
+          setHydrationError(validation.reason || "One or more recommended documents are unavailable.");
+        }
+      },
+      onLaunchHydrateError: (err) => {
+        setSelectedDocuments([]);
+        setHydrationError(err?.message || "Failed to load recommended documents.");
+      },
+    });
+  }
+
+  // Cleanup active handoffs on unmount (preserves unsettled tokens in controller for StrictMode remount)
+  useEffect(() => {
+    const controller = handoffControllerRef.current;
+    return () => {
+      controller.cleanup();
+    };
+  }, []);
+
   // Consume pending revision resume or launch when identity is verified
   useEffect(() => {
     if (authStatus === "loading" || !identity) {
@@ -47,76 +113,19 @@ function RevisionPage() {
       return;
     }
 
-    // 1. Consume pending revision resume from Home
-    const pendingResume = consumePendingRevisionResume(identity);
-    if (pendingResume && pendingResume.sessionId) {
-      let cancelled = false;
-      setIsResuming(true);
-      setResumeError(null);
-
-      getRevisionSession(pendingResume.sessionId)
-        .then((session) => {
-          if (cancelled) return;
-          if (session && session.status === "in_progress") {
-            handleResumeSession(session);
-          } else if (session && session.status === "completed") {
-            handleReviewSession(session);
-          } else {
-            setViewMode("history");
-          }
-        })
-        .catch((err) => {
-          if (cancelled) return;
-          setResumeError(err?.message || "Could not resume the revision session.");
-          setViewMode("history");
-        })
-        .finally(() => {
-          if (!cancelled) {
-            setIsResuming(false);
-          }
-        });
-
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    // 2. Consume pending revision launch
-    const pendingLaunch = consumePendingRevisionLaunch(identity);
-    if (!pendingLaunch) {
+    const currentScope = getIdentityScope(identity);
+    if (!currentScope) {
       return;
     }
 
-    setViewMode("launcher");
-    setHydrationError(null);
-    setSetupState((prev) => ({
-      ...prev,
-      mode: pendingLaunch.mode || prev.mode,
-      difficulty: pendingLaunch.difficulty || prev.difficulty,
-      questionCount: pendingLaunch.question_count || prev.questionCount,
-      questionType: pendingLaunch.question_type || prev.questionType,
-      topicFocus: pendingLaunch.topic_focus || "",
-    }));
-
-    const docIds = pendingLaunch.document_ids || [];
-    if (docIds.length > 0) {
-      hydrateDocumentIds(docIds)
-        .then((hydrated) => {
-          const validation = validateHydratedDocumentsForLaunch(docIds, hydrated);
-          if (validation.isValid) {
-            setSelectedDocuments(validation.validDocs);
-            setHydrationError(null);
-          } else {
-            // Strictly reject partial sets or missing/unready docs; zero silent drops
-            setSelectedDocuments([]);
-            setHydrationError(validation.reason || "One or more recommended documents are unavailable.");
-          }
-        })
-        .catch((err) => {
-          setSelectedDocuments([]);
-          setHydrationError(err?.message || "Failed to load recommended documents.");
-        });
-    }
+    handoffControllerRef.current.sync({
+      currentScope,
+      consumeResume: () => consumePendingRevisionResume(identity),
+      consumeLaunch: () => {
+        const pendingLaunch = consumePendingRevisionLaunch(identity);
+        return pendingLaunch;
+      },
+    });
   }, [identity, authStatus]);
 
   async function handleStartSession(payload) {

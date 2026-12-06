@@ -82,10 +82,12 @@ function HomePage() {
   const [recommendations, setRecommendations] = useState([]);
   const [loadingRecommendations, setLoadingRecommendations] = useState(true);
   const [recommendationsError, setRecommendationsError] = useState(null);
+  const [recommendationLaunchError, setRecommendationLaunchError] = useState(null);
 
   const [weakTopics, setWeakTopics] = useState([]);
   const [loadingWeakTopics, setLoadingWeakTopics] = useState(true);
   const [weakTopicsError, setWeakTopicsError] = useState(null);
+  const [weakTopicLaunchError, setWeakTopicLaunchError] = useState(null);
 
   const [progressSummary, setProgressSummary] = useState(null);
   const [schedules, setSchedules] = useState(null);
@@ -188,8 +190,10 @@ function HomePage() {
     // Immediately isolate state across identities: clear previous data & errors
     setRecommendations([]);
     setRecommendationsError(null);
+    setRecommendationLaunchError(null);
     setWeakTopics([]);
     setWeakTopicsError(null);
+    setWeakTopicLaunchError(null);
 
     if (authStatus === "loading" || !currentScope) {
       setLoadingRecommendations(true);
@@ -314,6 +318,7 @@ function HomePage() {
 
     setLoadingRecommendations(true);
     setRecommendationsError(null);
+    setRecommendationLaunchError(null);
 
     const controller = new AbortController();
     recAbortRef.current = controller;
@@ -350,6 +355,7 @@ function HomePage() {
 
     setLoadingWeakTopics(true);
     setWeakTopicsError(null);
+    setWeakTopicLaunchError(null);
 
     const controller = new AbortController();
     weakTopicsAbortRef.current = controller;
@@ -424,34 +430,52 @@ function HomePage() {
   }
 
   function handleLaunchRecommendation(rec) {
+    setRecommendationLaunchError(null);
     if (!rec || !rec.isActionable || rec.isArchived) {
+      setRecommendationLaunchError(
+        rec?.isArchived
+          ? "This document is archived and cannot be launched."
+          : "This recommendation is not currently available for revision."
+      );
       return;
     }
     const payload = createLaunchPayloadFromRecommendation(rec);
     if (!payload) {
+      setRecommendationLaunchError("Unable to prepare revision session from recommendation. Invalid configuration.");
       return;
     }
     const success = savePendingRevisionLaunch(payload, identity);
     if (success) {
       window.location.hash = routeHref(ROUTES.REVISION);
+    } else {
+      setRecommendationLaunchError("Could not save launch configuration. Please try again.");
     }
   }
 
   function handleLaunchWeakTopic(topic) {
-    if (!topic || !topic.isActionable || topic.isArchived || !topic.documentId) {
+    setWeakTopicLaunchError(null);
+    if (!topic || !topic.isActionable || topic.isArchived || (!topic.documentId && !topic.document_id)) {
+      setWeakTopicLaunchError(
+        topic?.isArchived
+          ? "This document is archived and cannot be launched."
+          : "This weak topic is not currently available for revision."
+      );
       return;
     }
     const payload = createLaunchPayloadFromWeakTopic({
-      document_id: topic.documentId,
-      topic_display: topic.topicDisplay,
-      topic_key: topic.topicKey,
+      document_id: topic.documentId || topic.document_id,
+      topic_display: topic.topicDisplay || topic.topic_display,
+      topic_key: topic.topicKey || topic.topic_key,
     });
     if (!payload) {
+      setWeakTopicLaunchError("Unable to prepare revision session from weak topic. Invalid configuration.");
       return;
     }
     const success = savePendingRevisionLaunch(payload, identity);
     if (success) {
       window.location.hash = routeHref(ROUTES.REVISION);
+    } else {
+      setWeakTopicLaunchError("Could not save launch configuration. Please try again.");
     }
   }
 
@@ -676,6 +700,23 @@ function HomePage() {
                 </a>
               </div>
 
+              {recommendationLaunchError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 flex items-center justify-between"
+                >
+                  <span>{recommendationLaunchError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setRecommendationLaunchError(null)}
+                    aria-label="Dismiss launch error"
+                    className="rounded bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-200 ml-3 shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
               {recommendationsError ? (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700 flex items-center justify-between">
                   <span>{recommendationsError}</span>
@@ -780,6 +821,23 @@ function HomePage() {
                 </h2>
                 <span className="text-xs text-slate-400">High-need topics</span>
               </div>
+
+              {weakTopicLaunchError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 flex items-center justify-between"
+                >
+                  <span>{weakTopicLaunchError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setWeakTopicLaunchError(null)}
+                    aria-label="Dismiss weak topic launch error"
+                    className="rounded bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-200 ml-3 shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
 
               {weakTopicsError ? (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700 flex items-center justify-between">

@@ -473,21 +473,128 @@ test("createLaunchPayloadFromRecommendation uses authoritative action_payload", 
   assert.equal(payload.topic_focus, "Enzymes");
 });
 
-test("createLaunchPayloadFromWeakTopic and createLaunchPayloadFromSchedule build canonical payloads", () => {
-  const weakTopic = {
+test("createLaunchPayloadFromRecommendation handles normalized Home recommendation shape (with actionPayload)", () => {
+  const normalizedRec = {
+    id: "rec-home-1",
+    type: "spaced_review",
+    title: "Review Due: Biology",
+    documentId: "doc-bio-1",
+    isActionable: true,
+    isArchived: false,
+    actionPayload: {
+      document_ids: ["doc-bio-1"],
+      mode: "practice",
+      difficulty: "intermediate",
+      question_count: 5,
+      question_type: "multiple_choice",
+      topic_focus: null,
+    },
+  };
+  const payload = createLaunchPayloadFromRecommendation(normalizedRec);
+  assert.ok(payload, "Payload must not be null for normalized recommendation");
+  assert.deepEqual(payload.document_ids, ["doc-bio-1"]);
+  assert.equal(payload.mode, "practice");
+  assert.equal(payload.difficulty, "intermediate");
+  assert.equal(payload.question_count, 5);
+  assert.equal(payload.question_type, "multiple_choice");
+  assert.equal(payload.topic_focus, null);
+});
+
+test("createLaunchPayloadFromRecommendation converts spaced-review recommendation with topic_focus", () => {
+  const normalizedWeakRec = {
+    id: "rec-weak-1",
+    type: "weak_topic_practice",
+    title: "Practice Weak Topic: Photosynthesis",
+    documentId: "doc-bio-1",
+    topicFocus: "Photosynthesis",
+    isActionable: true,
+    isArchived: false,
+    actionPayload: {
+      document_ids: ["doc-bio-1"],
+      mode: "practice",
+      difficulty: "intermediate",
+      question_count: 5,
+      question_type: "multiple_choice",
+      topic_focus: "Photosynthesis",
+    },
+  };
+  const payload = createLaunchPayloadFromRecommendation(normalizedWeakRec);
+  assert.ok(payload);
+  assert.deepEqual(payload.document_ids, ["doc-bio-1"]);
+  assert.equal(payload.topic_focus, "Photosynthesis");
+});
+
+test("createLaunchPayloadFromRecommendation fallback mapping for normalized recommendation without actionPayload", () => {
+  const fallbackRec = {
+    id: "rec-unrevised-1",
+    type: "unrevised_document",
+    documentId: "doc-chem-1",
+    topicFocus: null,
+  };
+  const payload = createLaunchPayloadFromRecommendation(fallbackRec);
+  assert.ok(payload);
+  assert.deepEqual(payload.document_ids, ["doc-chem-1"]);
+  assert.equal(payload.mode, "practice");
+  assert.equal(payload.difficulty, "intermediate");
+  assert.equal(payload.question_count, 5);
+  assert.equal(payload.question_type, "multiple_choice");
+  assert.equal(payload.topic_focus, null);
+});
+
+test("createLaunchPayloadFromWeakTopic and createLaunchPayloadFromSchedule build canonical payloads from raw and normalized shapes", () => {
+  // Raw API shape
+  const rawWeakTopic = {
     document_id: "doc-1",
     topic_display: "Cell Cycle",
   };
-  const weakPayload = createLaunchPayloadFromWeakTopic(weakTopic);
-  assert.deepEqual(weakPayload.document_ids, ["doc-1"]);
-  assert.equal(weakPayload.topic_focus, "Cell Cycle");
+  const weakPayload1 = createLaunchPayloadFromWeakTopic(rawWeakTopic);
+  assert.deepEqual(weakPayload1.document_ids, ["doc-1"]);
+  assert.equal(weakPayload1.topic_focus, "Cell Cycle");
 
-  const schedule = {
+  // Normalized Home shape
+  const normalizedWeakTopic = {
+    documentId: "doc-1",
+    topicDisplay: "Cell Cycle",
+    topicKey: "cell_cycle",
+  };
+  const weakPayload2 = createLaunchPayloadFromWeakTopic(normalizedWeakTopic);
+  assert.deepEqual(weakPayload2.document_ids, ["doc-1"]);
+  assert.equal(weakPayload2.topic_focus, "Cell Cycle");
+
+  // Raw schedule
+  const rawSchedule = {
     document_id: "doc-2",
   };
-  const srPayload = createLaunchPayloadFromSchedule(schedule);
-  assert.deepEqual(srPayload.document_ids, ["doc-2"]);
-  assert.equal(srPayload.topic_focus, null);
+  const srPayload1 = createLaunchPayloadFromSchedule(rawSchedule);
+  assert.deepEqual(srPayload1.document_ids, ["doc-2"]);
+  assert.equal(srPayload1.topic_focus, null);
+
+  // Normalized schedule
+  const normalizedSchedule = {
+    documentId: "doc-2",
+  };
+  const srPayload2 = createLaunchPayloadFromSchedule(normalizedSchedule);
+  assert.deepEqual(srPayload2.document_ids, ["doc-2"]);
+  assert.equal(srPayload2.topic_focus, null);
+});
+
+test("validatePendingLaunchPayload accepts camelCase property keys and returns canonical snake_case", () => {
+  const camelPayload = {
+    documentIds: ["doc-1", "doc-2"],
+    mode: "quiz",
+    difficulty: "advanced",
+    questionCount: 8,
+    questionType: "mixed",
+    topicFocus: "Genetics",
+  };
+  const canonical = validatePendingLaunchPayload(camelPayload);
+  assert.ok(canonical);
+  assert.deepEqual(canonical.document_ids, ["doc-1", "doc-2"]);
+  assert.equal(canonical.mode, "quiz");
+  assert.equal(canonical.difficulty, "advanced");
+  assert.equal(canonical.question_count, 8);
+  assert.equal(canonical.question_type, "mixed");
+  assert.equal(canonical.topic_focus, "Genetics");
 });
 
 // ---------------------------------------------------------------------------

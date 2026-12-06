@@ -308,11 +308,12 @@ export function validatePendingLaunchPayload(payload) {
 
   // 1. document_ids: must be a non-empty array of 1-10 valid, non-empty string IDs.
   // Reject the entire payload if any supplied ID is invalid. Do not filter invalid entries and continue.
-  if (!Array.isArray(payload.document_ids) || payload.document_ids.length === 0 || payload.document_ids.length > 10) {
+  const rawDocIds = payload.document_ids !== undefined ? payload.document_ids : payload.documentIds;
+  if (!Array.isArray(rawDocIds) || rawDocIds.length === 0 || rawDocIds.length > 10) {
     return null;
   }
   const docIds = [];
-  for (const id of payload.document_ids) {
+  for (const id of rawDocIds) {
     if (typeof id !== "string" || !id.trim()) {
       return null;
     }
@@ -330,12 +331,13 @@ export function validatePendingLaunchPayload(payload) {
   }
 
   // 4. Validate question_type against supported values (reject invalid instead of replacing with defaults)
-  if (!payload.question_type || !VALID_QUESTION_TYPES.has(payload.question_type)) {
+  const rawQuestionType = payload.question_type !== undefined ? payload.question_type : payload.questionType;
+  if (!rawQuestionType || !VALID_QUESTION_TYPES.has(rawQuestionType)) {
     return null;
   }
 
   // 5. Validate question_count against bounds (reject out-of-range or invalid instead of clamping)
-  const rawCount = payload.question_count;
+  const rawCount = payload.question_count !== undefined ? payload.question_count : payload.questionCount;
   let questionCount = rawCount;
   if (typeof rawCount === "string" && /^\d+$/.test(rawCount.trim())) {
     questionCount = Number.parseInt(rawCount.trim(), 10);
@@ -351,12 +353,13 @@ export function validatePendingLaunchPayload(payload) {
 
   // 6. Validate topic_focus: null/absent or a valid string no longer than 100 characters.
   // Do not silently truncate malformed payload values.
+  const rawTopicFocus = payload.topic_focus !== undefined ? payload.topic_focus : payload.topicFocus;
   let topicFocus = null;
-  if (payload.topic_focus !== null && payload.topic_focus !== undefined) {
-    if (typeof payload.topic_focus !== "string") {
+  if (rawTopicFocus !== null && rawTopicFocus !== undefined) {
+    if (typeof rawTopicFocus !== "string") {
       return null;
     }
-    const trimmed = payload.topic_focus.trim();
+    const trimmed = rawTopicFocus.trim();
     if (trimmed.length > 100) {
       return null;
     }
@@ -368,7 +371,7 @@ export function validatePendingLaunchPayload(payload) {
     mode: payload.mode,
     difficulty: payload.difficulty,
     question_count: questionCount,
-    question_type: payload.question_type,
+    question_type: rawQuestionType,
     topic_focus: topicFocus,
   };
 }
@@ -462,55 +465,100 @@ export function consumePendingRevisionLaunch(identity) {
 
 /**
  * Constructs a launcher payload from an adaptive recommendation item.
- * Treats recommendation.action_payload as authoritative.
+ * Treats recommendation.action_payload / recommendation.actionPayload as authoritative.
  */
 export function createLaunchPayloadFromRecommendation(recommendation) {
   if (!recommendation || typeof recommendation !== "object") {
     return null;
   }
 
-  if (recommendation.action_payload) {
-    return validatePendingLaunchPayload(recommendation.action_payload);
+  // 1. Prefer canonical action payload (supporting both raw action_payload and normalized actionPayload)
+  const rawActionPayload = recommendation.action_payload || recommendation.actionPayload;
+  if (rawActionPayload) {
+    return validatePendingLaunchPayload(rawActionPayload);
   }
 
+  // 2. Explicit fallback mapping supporting both raw API fields and normalized Home recommendation fields
+  const documentId = recommendation.document_id || recommendation.documentId;
+  const docIds =
+    recommendation.document_ids ||
+    recommendation.documentIds ||
+    (documentId ? [documentId] : []);
+
+  const topicFocus =
+    recommendation.topic_focus !== undefined
+      ? recommendation.topic_focus
+      : recommendation.topicFocus !== undefined
+      ? recommendation.topicFocus
+      : null;
+
   return validatePendingLaunchPayload({
-    document_ids: recommendation.document_id ? [recommendation.document_id] : [],
-    mode: "practice",
-    difficulty: "intermediate",
-    question_count: 5,
-    question_type: "multiple_choice",
-    topic_focus: recommendation.topic_focus || null,
+    document_ids: docIds,
+    mode: recommendation.mode || "practice",
+    difficulty: recommendation.difficulty || "intermediate",
+    question_count:
+      recommendation.question_count !== undefined
+        ? recommendation.question_count
+        : recommendation.questionCount !== undefined
+        ? recommendation.questionCount
+        : 5,
+    question_type:
+      recommendation.question_type !== undefined
+        ? recommendation.question_type
+        : recommendation.questionType !== undefined
+        ? recommendation.questionType
+        : "multiple_choice",
+    topic_focus: topicFocus,
   });
 }
 
 /**
  * Constructs a launcher payload for targeted weak-topic practice.
+ * Supports both raw API (snake_case) and normalized (camelCase) weak topic objects.
  */
 export function createLaunchPayloadFromWeakTopic(weakTopic) {
-  if (!weakTopic || !weakTopic.document_id) {
+  if (!weakTopic || typeof weakTopic !== "object") {
     return null;
   }
 
+  const documentId = weakTopic.document_id || weakTopic.documentId;
+  if (!documentId) {
+    return null;
+  }
+
+  const topicFocus =
+    weakTopic.topic_display ||
+    weakTopic.topicDisplay ||
+    weakTopic.topic_key ||
+    weakTopic.topicKey ||
+    null;
+
   return validatePendingLaunchPayload({
-    document_ids: [weakTopic.document_id],
+    document_ids: [documentId],
     mode: "practice",
     difficulty: "intermediate",
     question_count: 5,
     question_type: "multiple_choice",
-    topic_focus: weakTopic.topic_display || weakTopic.topic_key || null,
+    topic_focus: topicFocus,
   });
 }
 
 /**
  * Constructs a launcher payload for spaced-repetition review.
+ * Supports both raw API (snake_case) and normalized (camelCase) schedule objects.
  */
 export function createLaunchPayloadFromSchedule(schedule) {
-  if (!schedule || !schedule.document_id) {
+  if (!schedule || typeof schedule !== "object") {
+    return null;
+  }
+
+  const documentId = schedule.document_id || schedule.documentId;
+  if (!documentId) {
     return null;
   }
 
   return validatePendingLaunchPayload({
-    document_ids: [schedule.document_id],
+    document_ids: [documentId],
     mode: "practice",
     difficulty: "intermediate",
     question_count: 5,

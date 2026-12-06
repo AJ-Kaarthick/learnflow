@@ -273,6 +273,11 @@ test("getTopRecommendations slices to max and preserves M5 priority order and fi
   assert.equal(topTwo[0].priority, 1);
   assert.equal(topTwo[0].title, "Review Due: Biology");
   assert.equal(topTwo[0].isActionable, true);
+  assert.equal(topTwo[0].is_actionable, true);
+  assert.equal(topTwo[0].documentId, "doc-1");
+  assert.equal(topTwo[0].document_id, "doc-1");
+  assert.ok(topTwo[0].actionPayload);
+  assert.ok(topTwo[0].action_payload);
   assert.equal(topTwo[0].urgency, 1.45);
 
   // Priority 2 preserved
@@ -280,7 +285,9 @@ test("getTopRecommendations slices to max and preserves M5 priority order and fi
   assert.equal(topTwo[1].type, "weak_topic_practice");
   assert.equal(topTwo[1].priority, 2);
   assert.equal(topTwo[1].topicFocus, "Photosynthesis");
+  assert.equal(topTwo[1].topic_focus, "Photosynthesis");
   assert.equal(topTwo[1].struggleIndex, 2.15);
+  assert.equal(topTwo[1].struggle_index, 2.15);
 });
 
 test("getTopRecommendations safely handles archived and non-actionable recommendations", () => {
