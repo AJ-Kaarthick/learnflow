@@ -456,3 +456,69 @@ export {
   formatKPICount,
   mergeRecentLearningActivity,
 } from "./homePulse.js";
+
+/**
+ * Derives FlowMascot mood, eyebrow, and concise contextual guidance strictly
+ * from truthful learner dashboard state.
+ *
+ * @param {Object} params
+ * @param {boolean} [params.isFirstRun=false]
+ * @param {Object|null} [params.inProgressSession=null]
+ * @param {number} [params.recommendationsCount=0]
+ * @param {number} [params.overdueReviewsCount=0]
+ * @param {number} [params.completedSessionsCount=0]
+ * @returns {{ mood: string, eyebrow: string, message: string }}
+ */
+export function getCompanionState({
+  isFirstRun = false,
+  inProgressSession = null,
+  recommendationsCount = 0,
+  overdueReviewsCount = 0,
+  completedSessionsCount = 0,
+} = {}) {
+  if (isFirstRun) {
+    return {
+      mood: "welcome",
+      eyebrow: "Ready to begin",
+      message: "Upload your first study file and I'll help turn it into summaries, maps, and active practice.",
+    };
+  }
+
+  if (inProgressSession) {
+    return {
+      mood: "focus",
+      eyebrow: "Session waiting",
+      message: "You have an unfinished revision in progress — jump right back in where you paused.",
+    };
+  }
+
+  if (overdueReviewsCount > 0) {
+    return {
+      mood: "focus",
+      eyebrow: "Reviews due",
+      message: `${overdueReviewsCount} spaced ${overdueReviewsCount === 1 ? "review is" : "reviews are"} ready to lock into long-term memory.`,
+    };
+  }
+
+  if (recommendationsCount > 0) {
+    return {
+      mood: "focus",
+      eyebrow: "Suggested next step",
+      message: "A targeted practice session is queued up based on your library and mastery.",
+    };
+  }
+
+  if (completedSessionsCount > 0) {
+    return {
+      mood: "celebrate",
+      eyebrow: "In the flow",
+      message: "You're all caught up on reviews. Explore Study or check your mastery trends in Progress.",
+    };
+  }
+
+  return {
+    mood: "idle",
+    eyebrow: "Study workspace",
+    message: "Pick a document to study, ask grounded questions in Chat, or start a quick Revision.",
+  };
+}

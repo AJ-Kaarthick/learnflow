@@ -617,3 +617,100 @@ test("homeState re-exports all Learning Pulse and Activity Feed helpers", async 
   assert.equal(typeof homeStateModule.formatKPICount, "function");
   assert.equal(typeof homeStateModule.mergeRecentLearningActivity, "function");
 });
+
+// ---------------------------------------------------------------------------
+// 13. getCompanionState Tests (UI Redesign Phase 2)
+// ---------------------------------------------------------------------------
+test("getCompanionState returns truthful contextual companion states across all 6 branches", async () => {
+  const { getCompanionState } = await import("./homeState.js");
+
+  // 1. First-run state takes highest priority
+  assert.deepEqual(
+    getCompanionState({
+      isFirstRun: true,
+      inProgressSession: { id: "s1" },
+      overdueReviewsCount: 3,
+      recommendationsCount: 2,
+      completedSessionsCount: 4,
+    }),
+    {
+      mood: "welcome",
+      eyebrow: "Ready to begin",
+      message: "Upload your first study file and I'll help turn it into summaries, maps, and active practice.",
+    }
+  );
+
+  // 2. Active in-progress session takes priority over overdue reviews/recommendations
+  assert.deepEqual(
+    getCompanionState({
+      isFirstRun: false,
+      inProgressSession: { id: "s1" },
+      overdueReviewsCount: 3,
+      recommendationsCount: 2,
+      completedSessionsCount: 4,
+    }),
+    {
+      mood: "focus",
+      eyebrow: "Session waiting",
+      message: "You have an unfinished revision in progress — jump right back in where you paused.",
+    }
+  );
+
+  // 3. Overdue spaced reviews (singular & plural grammar)
+  assert.deepEqual(
+    getCompanionState({
+      overdueReviewsCount: 1,
+      recommendationsCount: 2,
+      completedSessionsCount: 1,
+    }),
+    {
+      mood: "focus",
+      eyebrow: "Reviews due",
+      message: "1 spaced review is ready to lock into long-term memory.",
+    }
+  );
+  assert.deepEqual(
+    getCompanionState({
+      overdueReviewsCount: 4,
+      recommendationsCount: 2,
+      completedSessionsCount: 1,
+    }),
+    {
+      mood: "focus",
+      eyebrow: "Reviews due",
+      message: "4 spaced reviews are ready to lock into long-term memory.",
+    }
+  );
+
+  // 4. Suggested next step when recommendations > 0
+  assert.deepEqual(
+    getCompanionState({
+      recommendationsCount: 1,
+      completedSessionsCount: 2,
+    }),
+    {
+      mood: "focus",
+      eyebrow: "Suggested next step",
+      message: "A targeted practice session is queued up based on your library and mastery.",
+    }
+  );
+
+  // 5. Celebrate when caught up and completed sessions > 0
+  assert.deepEqual(
+    getCompanionState({
+      completedSessionsCount: 3,
+    }),
+    {
+      mood: "celebrate",
+      eyebrow: "In the flow",
+      message: "You're all caught up on reviews. Explore Study or check your mastery trends in Progress.",
+    }
+  );
+
+  // 6. Idle workspace default
+  assert.deepEqual(getCompanionState(), {
+    mood: "idle",
+    eyebrow: "Study workspace",
+    message: "Pick a document to study, ask grounded questions in Chat, or start a quick Revision.",
+  });
+});
