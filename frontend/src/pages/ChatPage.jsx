@@ -505,7 +505,7 @@ function ChatPage() {
     <div className="flex flex-1 flex-col lg:min-h-0 lg:flex-row">
       <aside
         aria-label="Conversations"
-        className="min-w-0 shrink-0 border-b border-slate-200 bg-slate-50/60 p-6 lg:h-full lg:w-[20%] lg:min-w-[220px] lg:max-w-[300px] lg:overflow-hidden lg:border-b-0 lg:border-r lg:p-6"
+        className="min-w-0 shrink-0 border-b border-slate-200/80 bg-surface p-6 lg:h-full lg:w-[20%] lg:min-w-[220px] lg:max-w-[300px] lg:overflow-hidden lg:border-b-0 lg:border-r lg:p-6"
       >
         <ConversationSidebar
           conversations={conversations}
@@ -531,7 +531,7 @@ function ChatPage() {
           instead of a fixed column — see AssistantPanel.jsx. Every
           handler passed down here is the exact same one this page
           always owned; only where it's rendered changed. */}
-      <main aria-label="AI chat" className="min-w-0 flex-1 p-6 lg:h-full lg:overflow-hidden lg:p-8">
+      <main aria-label="AI chat" className="min-w-0 flex-1 bg-canvas/40 p-6 lg:h-full lg:overflow-hidden lg:p-8">
         <AssistantPanel
           conversation={activeConversation}
           isConversationLoading={activeConversationLoading}

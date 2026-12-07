@@ -727,7 +727,7 @@ function ChatPanel({ conversationId, initialMessages, documents, onMessageSent }
               scrollMessagesToBottom();
               setShowScrollToLatest(false);
             }}
-            className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-white shadow-lg backdrop-blur transition-colors hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset"
+            className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent-600 px-3 py-1.5 text-xs font-medium text-white shadow-md backdrop-blur transition-colors hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset"
           >
             <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5" aria-hidden="true">
               <path
@@ -768,7 +768,7 @@ function ChatPanel({ conversationId, initialMessages, documents, onMessageSent }
           // their own, but not an unbroken run with no spaces to
           // wrap at.
           style={{ maxHeight: `${COMPOSER_MAX_HEIGHT_PX}px` }}
-          className="min-w-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap break-words rounded-2xl border border-slate-300 px-4 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 transition-[height] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-w-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap break-words rounded-2xl border border-slate-300/90 bg-surface px-4 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 transition-[height] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-60"
         />
         {isSending ? (
           <button

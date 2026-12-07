@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { shouldShowCopilot } from "../utils/copilotState";
+import CopilotDrawer from "./CopilotDrawer";
 import ShortcutsDialog from "./ShortcutsDialog";
 import TopBar from "./TopBar";
 import { FOCUS_SEARCH_EVENT, NEW_CONVERSATION_EVENT, emitShortcutEvent } from "../utils/shortcutEvents";
@@ -24,6 +26,15 @@ const TEXT_ENTRY_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 // own content.
 function AppShell({ route, children }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const routeRef = useRef(route);
+  routeRef.current = route;
+
+  useEffect(() => {
+    if (!shouldShowCopilot(route)) {
+      setCopilotOpen(false);
+    }
+  }, [route]);
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -39,6 +50,11 @@ function AppShell({ route, children }) {
       } else if (key === "/" && !event.shiftKey) {
         event.preventDefault();
         setShortcutsOpen(true);
+      } else if (key === "j" && !event.shiftKey && !event.altKey) {
+        if (shouldShowCopilot(routeRef.current)) {
+          event.preventDefault();
+          setCopilotOpen((prev) => !prev);
+        }
       } else if (key === "n" && event.shiftKey) {
         // Note: Chrome reserves Ctrl/Cmd+Shift+N for "New Incognito
         // Window" at the browser-chrome level — preventDefault() here
@@ -53,6 +69,9 @@ function AppShell({ route, children }) {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
+
+  const canShowCopilot = shouldShowCopilot(route);
+  const isCopilotVisible = copilotOpen && canShowCopilot;
 
   return (
     <div className="lf-ambient-canvas flex min-h-screen flex-col bg-canvas lg:h-screen lg:overflow-hidden">
@@ -72,11 +91,22 @@ function AppShell({ route, children }) {
         Skip to main content
       </a>
 
-      <TopBar route={route} onOpenShortcuts={() => setShortcutsOpen(true)} />
+      <TopBar
+        route={route}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        copilotOpen={isCopilotVisible}
+        onToggleCopilot={() => setCopilotOpen((prev) => !prev)}
+      />
 
       <div id="page-content" tabIndex={-1} className="flex flex-1 flex-col lg:min-h-0">
         {children}
       </div>
+
+      <CopilotDrawer
+        isOpen={isCopilotVisible}
+        route={route}
+        onClose={() => setCopilotOpen(false)}
+      />
 
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
     </div>

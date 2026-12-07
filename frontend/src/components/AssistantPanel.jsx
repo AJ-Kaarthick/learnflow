@@ -62,7 +62,7 @@ function AssistantPanel({
   return (
     <div className="flex h-full min-w-0 min-h-0 flex-col gap-4">
       <div className="shrink-0 space-y-3">
-        <h2 className="text-base font-semibold tracking-tight text-slate-900">AI Assistant</h2>
+        <h2 className="lf-display text-base font-semibold tracking-tight text-slate-900">AI Assistant</h2>
 
         <div className="flex flex-wrap items-center gap-1.5">
           {selectedDocuments.map((selected) => (
@@ -101,7 +101,7 @@ function AssistantPanel({
       </div>
 
       {isConversationLoading || !conversation ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-200 p-6 text-center">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-slate-200/90 bg-surface/75 p-6 text-center">
           {conversationError ? (
             <>
               <p className="text-sm font-medium text-slate-700">Couldn&apos;t load this conversation</p>
@@ -126,7 +126,7 @@ function AssistantPanel({
         // this is a second, more prominent entry point to it for a
         // conversation that has nothing selected yet, not a separate
         // flow.
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 p-6 text-center">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200/90 bg-surface/75 p-6 text-center">
           <p className="text-sm font-medium text-slate-700">Start a conversation</p>
           <p className="max-w-[16rem] text-xs text-slate-400">Select a document to begin chatting.</p>
           <button

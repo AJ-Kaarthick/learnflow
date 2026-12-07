@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { ROUTES, routeHref } from "../router/useHashRoute";
+import { shouldShowCopilot } from "../utils/copilotState";
 import AppNav from "./AppNav";
 import AuthPanel from "./AuthPanel";
 import BackendStatus from "./BackendStatus";
@@ -64,8 +65,9 @@ function AuthControl() {
 // single workspace to Home/Study/Chat/... pages makes "where am I,
 // where can I go" an app-wide chrome concern the same way Settings
 // already was, not something that belongs inside any one page.
-function TopBar({ route, onOpenShortcuts }) {
+function TopBar({ route, onOpenShortcuts, copilotOpen = false, onToggleCopilot }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const showCopilotButton = shouldShowCopilot(route);
 
   return (
     <header className="lf-glass-header sticky top-0 z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-4 py-2.5 sm:px-6 lg:px-8">
@@ -101,6 +103,32 @@ function TopBar({ route, onOpenShortcuts }) {
       <div className="flex items-center gap-3">
         <BackendStatus />
         <AuthControl />
+        {showCopilotButton && (
+          <button
+            type="button"
+            onClick={() => onToggleCopilot?.()}
+            aria-expanded={copilotOpen}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset ${
+              copilotOpen
+                ? "border-accent-600 bg-accent-600 text-white"
+                : "border-accent-300/80 bg-accent-50 text-accent-700 hover:bg-accent-100"
+            }`}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
+              <path
+                d="M12 3l1.6 4.2L18 8.8l-4.4 1.6L12 14.6l-1.6-4.2L6 8.8l4.4-1.6L12 3Z"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M5 17.5a2.5 2.5 0 0 1 2.5-2.5H17a2.5 2.5 0 0 1 2.5 2.5v1a2.5 2.5 0 0 1-2.5 2.5H8.5L5 22.5v-5Z"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            Copilot
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}

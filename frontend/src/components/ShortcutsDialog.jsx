@@ -7,6 +7,7 @@ const isMac =
 const MOD = isMac ? "⌘" : "Ctrl";
 
 const SHORTCUTS = [
+  { keys: [MOD, "J"], description: "Toggle Flow Copilot drawer" },
   { keys: [MOD, "K"], description: "Focus the document search" },
   { keys: [MOD, "Enter"], description: "Send the current chat message" },
   { keys: [MOD, "Shift", "N"], description: "Start a new conversation" },
