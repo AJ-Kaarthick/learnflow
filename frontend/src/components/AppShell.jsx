@@ -55,7 +55,7 @@ function AppShell({ route, children }) {
   }, []);
 
   return (
-    <div className="flex flex-col bg-surface lg:h-screen lg:overflow-hidden">
+    <div className="lf-ambient-canvas flex min-h-screen flex-col bg-canvas lg:h-screen lg:overflow-hidden">
       {/* Visually hidden until focused. Uses a click handler rather
           than a real `href="#main-content"` fragment link because the
           URL hash is now the app's router (see useHashRoute) —

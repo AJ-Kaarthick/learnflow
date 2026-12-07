@@ -11,11 +11,14 @@ const NAV_ITEMS = [
 const UPCOMING_ITEMS = [];
 
 const NAV_LINK_CLASSES =
-  "rounded-full px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset";
+  "rounded-full px-3.5 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset";
 
 function AppNav({ route }) {
   return (
-    <nav aria-label="Primary" className="flex flex-wrap items-center gap-1">
+    <nav
+      aria-label="Primary"
+      className="inline-flex flex-wrap items-center gap-1 rounded-full border border-slate-200/70 bg-surface-subtle/80 p-1 shadow-2xs"
+    >
       {NAV_ITEMS.map((item) => {
         const isActive = item.route === route;
         return (
@@ -24,7 +27,9 @@ function AppNav({ route }) {
             href={routeHref(item.route)}
             aria-current={isActive ? "page" : undefined}
             className={`${NAV_LINK_CLASSES} ${
-              isActive ? "bg-accent-600 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              isActive
+                ? "bg-accent-600 text-white shadow-xs"
+                : "text-slate-600 hover:bg-surface hover:text-slate-900"
             }`}
           >
             {item.label}

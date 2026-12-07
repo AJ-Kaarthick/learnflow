@@ -162,7 +162,7 @@ function SettingsPanel({ onClose, onOpenShortcuts }) {
           <div className="space-y-1.5 text-sm text-slate-600">
             <p className="font-medium text-slate-900">
               Learn<span className="text-accent-600">Flow</span>{" "}
-              <span className="font-normal text-slate-400">v0.1.0 &middot; V2.3</span>
+              <span className="font-normal text-slate-400">v0.1.0 &middot; V3</span>
             </p>
             <p>
               LearnFlow turns uploaded PDF, DOCX, PPTX, PNG, and JPG documents — including scanned

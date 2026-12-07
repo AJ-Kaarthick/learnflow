@@ -561,7 +561,7 @@ function HomePage() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl border border-white/60 bg-white/80 p-5 shadow-2xs backdrop-blur-xs space-y-2">
+              <div className="rounded-xl border border-slate-200/80 bg-surface/90 p-5 shadow-2xs backdrop-blur-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="rounded-md bg-accent-100 px-2 py-0.5 text-[11px] font-semibold text-accent-800">
                     Step 1
@@ -574,7 +574,7 @@ function HomePage() {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-white/60 bg-white/80 p-5 shadow-2xs backdrop-blur-xs space-y-2">
+              <div className="rounded-xl border border-slate-200/80 bg-surface/90 p-5 shadow-2xs backdrop-blur-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="rounded-md bg-accent-100 px-2 py-0.5 text-[11px] font-semibold text-accent-800">
                     Step 2
@@ -587,7 +587,7 @@ function HomePage() {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-white/60 bg-white/80 p-5 shadow-2xs backdrop-blur-xs space-y-2">
+              <div className="rounded-xl border border-slate-200/80 bg-surface/90 p-5 shadow-2xs backdrop-blur-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="rounded-md bg-accent-100 px-2 py-0.5 text-[11px] font-semibold text-accent-800">
                     Step 3
@@ -628,7 +628,7 @@ function HomePage() {
 
                 <div
                   data-testid="in-progress-revision-card"
-                  className="relative overflow-hidden rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50/60 via-surface to-white p-5 shadow-2xs transition-all hover:border-amber-300"
+                  className="relative overflow-hidden rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50/60 via-surface to-surface p-5 shadow-2xs transition-all hover:border-amber-300"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="space-y-2 min-w-0">

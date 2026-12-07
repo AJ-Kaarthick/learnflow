@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 // Shared accessible dialog chrome (Milestone 4): backdrop, Escape-to-
 // close, Tab focus trap, background scroll lock, and the header/close
@@ -62,9 +63,9 @@ function Modal({ title, onClose, children, maxWidthClassName = "max-w-lg" }) {
 
   const titleId = `modal-title-${title.replace(/\s+/g, "-").toLowerCase()}`;
 
-  return (
+  const modalMarkup = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -74,7 +75,7 @@ function Modal({ title, onClose, children, maxWidthClassName = "max-w-lg" }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`flex max-h-[85vh] w-full ${maxWidthClassName} flex-col overflow-hidden rounded-xl bg-surface shadow-xl`}
+        className={`flex max-h-[85vh] w-full ${maxWidthClassName} flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-surface shadow-2xl`}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
           <h2 id={titleId} className="text-base font-semibold tracking-tight text-slate-900">
@@ -97,6 +98,12 @@ function Modal({ title, onClose, children, maxWidthClassName = "max-w-lg" }) {
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(modalMarkup, document.body);
 }
 
 export default Modal;

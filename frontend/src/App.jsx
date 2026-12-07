@@ -1,4 +1,5 @@
 import AppShell from "./components/AppShell";
+import IntroSplash from "./components/IntroSplash";
 import ChatPage from "./pages/ChatPage";
 import HomePage from "./pages/HomePage";
 import ProgressPage from "./pages/ProgressPage";
@@ -12,13 +13,16 @@ function App() {
   const route = useHashRoute();
 
   return (
-    <AppShell route={route}>
-      {route === ROUTES.STUDY && <StudyPage />}
-      {route === ROUTES.CHAT && <ChatPage />}
-      {route === ROUTES.REVISION && <RevisionPage />}
-      {route === ROUTES.PROGRESS && <ProgressPage />}
-      {route === ROUTES.HOME && <HomePage />}
-    </AppShell>
+    <>
+      <IntroSplash />
+      <AppShell route={route}>
+        {route === ROUTES.STUDY && <StudyPage />}
+        {route === ROUTES.CHAT && <ChatPage />}
+        {route === ROUTES.REVISION && <RevisionPage />}
+        {route === ROUTES.PROGRESS && <ProgressPage />}
+        {route === ROUTES.HOME && <HomePage />}
+      </AppShell>
+    </>
   );
 }
 

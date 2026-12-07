@@ -36,6 +36,10 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
   /* Accent color: "Blue" is the default of the four accent options
      (Appearance settings § Accent Color). Defining it in @theme, same
      as before, generates the full accent-50..900 utility set — the
@@ -52,12 +56,17 @@
   --color-accent-800: #1e40af;
   --color-accent-900: #1e3a8a;
 
-  /* Semantic "surface" color: panel/card/input backgrounds that need
-     to flip in dark mode. Deliberately separate from `white` itself
-     (`--color-white` is left untouched) because `text-white` is also
-     used for text sitting on solid accent-colored buttons, which
-     must stay light in both themes — only surfaces flip. */
+  /* Semantic surfaces: canvas sits behind elevated cards (`surface`),
+     keeping clear hierarchy in both light and dark modes while
+     leaving `--color-white` untouched for text on solid buttons. */
+  --color-canvas: #f8fafc;
   --color-surface: #ffffff;
+  --color-surface-elevated: #ffffff;
+  --color-surface-subtle: #f1f5f9;
+}
+
+:root {
+  color-scheme: light;
 }
 
 /* -----------------------------------------------------------------
@@ -120,7 +129,12 @@
    ----------------------------------------------------------------- */
 
 .dark {
-  --color-surface: #1e293b; /* slate-800 */
+  color-scheme: dark;
+
+  --color-canvas: #0b1120;
+  --color-surface: #131c31;
+  --color-surface-elevated: #1a2540;
+  --color-surface-subtle: #1e293b;
 
   --color-slate-50: #0f172a;
   --color-slate-100: #1e293b;
@@ -137,6 +151,7 @@
      lighter text, darker/translucent backgrounds, so they read as
      tinted panels rather than paper-white blobs on a dark page. */
   --color-emerald-50: color-mix(in oklch, var(--color-emerald-500) 18%, transparent);
+  --color-emerald-100: color-mix(in oklch, var(--color-emerald-500) 24%, var(--color-slate-100));
   --color-emerald-200: color-mix(in oklch, var(--color-emerald-500) 35%, transparent);
   --color-emerald-300: color-mix(in oklch, var(--color-emerald-500) 45%, transparent);
   --color-emerald-600: #34d399;
@@ -145,6 +160,7 @@
   --color-emerald-900: #d1fae5;
   --color-emerald-950: #ecfdf5;
   --color-rose-50: color-mix(in oklch, var(--color-rose-500) 18%, transparent);
+  --color-rose-100: color-mix(in oklch, var(--color-rose-500) 24%, var(--color-slate-100));
   --color-rose-200: color-mix(in oklch, var(--color-rose-500) 35%, transparent);
   --color-rose-300: color-mix(in oklch, var(--color-rose-500) 45%, transparent);
   --color-rose-600: #f43f5e;
@@ -152,6 +168,7 @@
   --color-rose-800: #fecdd3;
   --color-rose-900: #ffe4e6;
   --color-red-50: color-mix(in oklch, var(--color-red-500) 18%, transparent);
+  --color-red-100: color-mix(in oklch, var(--color-red-500) 24%, var(--color-slate-100));
   --color-red-200: color-mix(in oklch, var(--color-red-500) 35%, transparent);
   --color-red-300: color-mix(in oklch, var(--color-red-500) 45%, transparent);
   --color-red-600: #f87171;
@@ -159,12 +176,54 @@
   --color-red-800: #fecaca;
   --color-red-900: #fee2e2;
   --color-amber-50: color-mix(in oklch, var(--color-amber-500) 18%, transparent);
+  --color-amber-100: color-mix(in oklch, var(--color-amber-500) 24%, var(--color-slate-100));
   --color-amber-200: color-mix(in oklch, var(--color-amber-500) 35%, transparent);
   --color-amber-300: color-mix(in oklch, var(--color-amber-500) 40%, transparent);
   --color-amber-600: #fbbf24;
   --color-amber-700: #fcd34d;
   --color-amber-800: #fde68a;
   --color-amber-900: #fef3c7;
+
+  /* Secondary badge & tint scales used across KPI cards, runners, and badges */
+  --color-blue-50: color-mix(in oklch, var(--color-blue-500) 16%, var(--color-slate-100));
+  --color-blue-100: color-mix(in oklch, var(--color-blue-500) 24%, var(--color-slate-100));
+  --color-blue-200: color-mix(in oklch, var(--color-blue-500) 34%, var(--color-slate-100));
+  --color-blue-600: #60a5fa;
+  --color-blue-700: #93c5fd;
+  --color-blue-800: #bfdbfe;
+  --color-blue-900: #dbeafe;
+
+  --color-indigo-50: color-mix(in oklch, var(--color-indigo-500) 16%, var(--color-slate-100));
+  --color-indigo-100: color-mix(in oklch, var(--color-indigo-500) 24%, var(--color-slate-100));
+  --color-indigo-200: color-mix(in oklch, var(--color-indigo-500) 34%, var(--color-slate-100));
+  --color-indigo-600: #818cf8;
+  --color-indigo-700: #a5b4fc;
+  --color-indigo-800: #c7d2fe;
+  --color-indigo-900: #e0e7ff;
+
+  --color-sky-50: color-mix(in oklch, var(--color-sky-500) 16%, var(--color-slate-100));
+  --color-sky-100: color-mix(in oklch, var(--color-sky-500) 24%, var(--color-slate-100));
+  --color-sky-200: color-mix(in oklch, var(--color-sky-500) 34%, var(--color-slate-100));
+  --color-sky-600: #38bdf8;
+  --color-sky-700: #7dd3fc;
+  --color-sky-800: #bae6fd;
+  --color-sky-900: #e0f2fe;
+
+  --color-violet-50: color-mix(in oklch, var(--color-violet-500) 16%, var(--color-slate-100));
+  --color-violet-100: color-mix(in oklch, var(--color-violet-500) 24%, var(--color-slate-100));
+  --color-violet-200: color-mix(in oklch, var(--color-violet-500) 34%, var(--color-slate-100));
+  --color-violet-600: #a78bfa;
+  --color-violet-700: #c4b5fd;
+  --color-violet-800: #ddd6fe;
+  --color-violet-900: #ede9fe;
+
+  --color-purple-50: color-mix(in oklch, var(--color-purple-500) 16%, var(--color-slate-100));
+  --color-purple-100: color-mix(in oklch, var(--color-purple-500) 24%, var(--color-slate-100));
+  --color-purple-200: color-mix(in oklch, var(--color-purple-500) 34%, var(--color-slate-100));
+  --color-purple-600: #c084fc;
+  --color-purple-700: #d8b4fe;
+  --color-purple-800: #e9d5ff;
+  --color-purple-900: #f3e8ff;
 
   /* Default dark accent overrides (matches blue default) */
   --color-accent-50: color-mix(in oklch, var(--color-accent-500) 16%, var(--color-slate-100));
@@ -386,7 +445,170 @@
    actual fallback for anything left unstyled. */
 
 body {
-  background-color: var(--color-surface);
+  font-family: var(--font-sans);
+  background-color: var(--color-canvas);
+  color: var(--color-slate-900);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* -----------------------------------------------------------------
+   Atmospheric surfaces, display typography & subtle scrollbars
+   ----------------------------------------------------------------- */
+.lf-ambient-canvas {
+  background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(
+      900px 480px at 14% -8%,
+      color-mix(in oklch, var(--color-accent-500) 8%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      760px 440px at 88% 12%,
+      color-mix(in oklch, var(--color-accent-400) 6%, transparent),
+      transparent 72%
+    );
+}
+
+.dark .lf-ambient-canvas {
+  background-image:
+    radial-gradient(
+      900px 480px at 14% -8%,
+      color-mix(in oklch, var(--color-accent-500) 13%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      760px 440px at 88% 12%,
+      color-mix(in oklch, var(--color-accent-400) 10%, transparent),
+      transparent 72%
+    );
+}
+
+.lf-glass-header {
+  background-color: color-mix(in oklch, var(--color-surface) 84%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.lf-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate-300) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-slate-300);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-slate-400);
+}
+
+@keyframes lf-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes lf-intro-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lf-intro-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes lf-spark-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes lf-shimmer-bar {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes lf-boot-progress {
+  0% {
+    width: 6%;
+  }
+  35% {
+    width: 44%;
+  }
+  72% {
+    width: 78%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+.lf-float {
+  animation: lf-float 3.6s ease-in-out infinite;
+}
+
+.lf-intro-fade-in {
+  animation: lf-intro-fade-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lf-intro-exit {
+  animation: lf-intro-exit 0.5s ease-out forwards;
+}
+
+.lf-spark-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lf-spark-pulse 2.4s ease-in-out infinite;
+}
+
+.lf-shimmer-bar {
+  animation: lf-shimmer-bar 1.35s ease-in-out infinite;
+}
+
+.lf-boot-progress {
+  animation: lf-boot-progress 4.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* -----------------------------------------------------------------

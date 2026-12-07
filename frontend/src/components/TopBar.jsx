@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { ROUTES, routeHref } from "../router/useHashRoute";
 import AppNav from "./AppNav";
 import AuthPanel from "./AuthPanel";
 import BackendStatus from "./BackendStatus";
@@ -67,20 +68,43 @@ function TopBar({ route, onOpenShortcuts }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
-    <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-surface px-4 py-3 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <h1 className="shrink-0 text-2xl font-bold tracking-tight text-slate-900">
-          Learn<span className="text-accent-600">Flow</span>
-        </h1>
+    <header className="lf-glass-header sticky top-0 z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-4 py-2.5 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <a
+          href={routeHref(ROUTES.HOME)}
+          className="group inline-flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+          aria-label="LearnFlow Home"
+        >
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent-600 text-white shadow-xs transition-transform group-hover:scale-105"
+          >
+            <svg viewBox="0 0 24 24" fill="none" className="h-4.5 w-4.5">
+              <path
+                d="M4.5 14.5C6.8 11.2 9.4 10.6 12 12.6C14.6 14.6 17.2 14 19.5 10.7"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+              <path
+                d="M16.5 6.2L17.4 8.3L19.5 9.2L17.4 10.1L16.5 12.2L15.6 10.1L13.5 9.2L15.6 8.3L16.5 6.2Z"
+                fill="currentColor"
+              />
+            </svg>
+          </span>
+          <h1 className="lf-display text-xl font-bold text-slate-900 sm:text-2xl">
+            Learn<span className="text-accent-600">Flow</span>
+          </h1>
+        </a>
         <AppNav route={route} />
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
         <BackendStatus />
         <AuthControl />
         <button
           type="button"
           onClick={() => setSettingsOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300/80 bg-surface px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset"
         >
           <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
             <path
