@@ -1,12 +1,17 @@
-import React, { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { generateVisualizeGraph } from "../api/visualize.js";
 import { isGuestLimitError } from "../api/errors.js";
+import { downloadTextFile } from "../utils/downloadFile.js";
 import GuestLimitNotice from "./GuestLimitNotice.jsx";
-import ConceptGraphCanvas from "./ConceptGraphCanvas.jsx";
+import FlowMascot from "./FlowMascot.jsx";
+import ExpandableMapCanvas from "./ExpandableMapCanvas.jsx";
 import ConceptNodeInspector from "./ConceptNodeInspector.jsx";
 import {
-  computeGraphLayout,
+  buildExpandableConceptTree,
+  computeExpandableTreeLayout,
+  expandableTreeToMarkdown,
   filterGraphByCategory,
+  getAncestorIds,
   getConnectedEdgesAndNeighbors,
   getGraphCategories,
   isGraphStale,
@@ -14,8 +19,8 @@ import {
 
 const VISUALIZE_DEPTHS = [
   { id: "overview", label: "Overview", desc: "Core high-level concepts (max 10)" },
-  { id: "standard", label: "Standard", desc: "Balanced concept network (max 16)" },
-  { id: "in-depth", label: "In-Depth", desc: "Detailed comprehensive graph (max 22)" },
+  { id: "standard", label: "Standard", desc: "Balanced concept map (max 16)" },
+  { id: "in-depth", label: "In-Depth", desc: "Detailed comprehensive map (max 22)" },
 ];
 
 function VisualizePanel({
@@ -26,10 +31,15 @@ function VisualizePanel({
 }) {
   const [activeDepth, setActiveDepth] = useState(session.depth || "standard");
   const [activeCategory, setActiveCategory] = useState("all");
-  const [selectedNodeId, setSelectedNodeId] = useState(null);
+  const [expandedIds, setExpandedIds] = useState(() => new Set(["__root__"]));
+  const [selectedNodeId, setSelectedNodeId] = useState("__root__");
+  const [fitTrigger, setFitTrigger] = useState(0);
+  const [exportState, setExportState] = useState("idle"); // idle | exported
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  const exportTimerRef = useRef(null);
+  const pendingTargetIdRef = useRef(null);
   const graph = session.graph || null;
   const fullDocumentIds = selectedDocuments.map((d) => d.id);
 
@@ -48,35 +58,97 @@ function VisualizePanel({
     return isGraphStale(fullDocumentIds, graph.grounding_metadata.document_ids);
   }, [fullDocumentIds, graph]);
 
-  // Compute graph layout once when graph changes
-  const layoutNodes = useMemo(() => {
-    if (!graph?.nodes || graph.nodes.length === 0) return [];
-    return computeGraphLayout(graph.nodes, graph.edges || [], 800, 600, 45);
-  }, [graph]);
-
-  // Categories present in the graph
+  // Categories present across the full graph
   const categories = useMemo(() => {
     return getGraphCategories(graph?.nodes || []);
   }, [graph?.nodes]);
 
-  // Filter nodes and edges by active category
-  const { filteredNodes, filteredEdges } = useMemo(() => {
-    return filterGraphByCategory(layoutNodes, graph?.edges || [], activeCategory);
-  }, [layoutNodes, graph?.edges, activeCategory]);
+  // Filtered graph slice when category chip is active
+  const filteredGraph = useMemo(() => {
+    if (!graph) return null;
+    if (!activeCategory || activeCategory === "all") return graph;
+    const { filteredNodes, filteredEdges } = filterGraphByCategory(
+      graph.nodes || [],
+      graph.edges || [],
+      activeCategory
+    );
+    return {
+      ...graph,
+      nodes: filteredNodes,
+      edges: filteredEdges,
+    };
+  }, [graph, activeCategory]);
 
-  // Currently selected node object
+  // Build hierarchical expandable tree from current graph slice
+  const treeData = useMemo(() => {
+    return buildExpandableConceptTree(filteredGraph);
+  }, [filteredGraph]);
+
+  // Reset expansion/selection cleanly when the filtered tree identity changes (new graph or filter change)
+  useEffect(() => {
+    if (!treeData) return;
+
+    const pendingId = pendingTargetIdRef.current;
+    if (pendingId && treeData.nodeById.has(pendingId)) {
+      pendingTargetIdRef.current = null;
+      const ancestors = getAncestorIds(pendingId, treeData.parentById);
+      setExpandedIds(new Set(["__root__", ...ancestors]));
+      setSelectedNodeId(pendingId);
+      setFitTrigger((prev) => prev + 1);
+      return;
+    }
+
+    pendingTargetIdRef.current = null;
+    setExpandedIds(new Set(["__root__"]));
+    setSelectedNodeId("__root__");
+    setFitTrigger((prev) => prev + 1);
+  }, [treeData]);
+
+  useEffect(() => {
+    return () => {
+      if (exportTimerRef.current !== null) {
+        window.clearTimeout(exportTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Compute deterministic horizontal tidy layout for currently expanded branches
+  const { visibleNodes, visibleLinks, bounds } = useMemo(() => {
+    if (!treeData?.root) {
+      return {
+        visibleNodes: [],
+        visibleLinks: [],
+        bounds: { width: 800, height: 600, minX: 0, minY: 0, maxX: 0, maxY: 0 },
+      };
+    }
+    return computeExpandableTreeLayout(treeData.root, expandedIds);
+  }, [treeData, expandedIds]);
+
+  // Active ancestor path for link/node emphasis on the canvas
+  const activePathIds = useMemo(() => {
+    if (!selectedNodeId || !treeData?.parentById) return new Set();
+    const ancestors = getAncestorIds(selectedNodeId, treeData.parentById);
+    return new Set([...ancestors, selectedNodeId]);
+  }, [selectedNodeId, treeData]);
+
+  // Currently selected node (tree node: root, category, or concept)
   const selectedNode = useMemo(() => {
-    if (!selectedNodeId) return null;
-    return layoutNodes.find((n) => n.id === selectedNodeId) || null;
-  }, [selectedNodeId, layoutNodes]);
+    if (!selectedNodeId || !treeData?.nodeById) return null;
+    return treeData.nodeById.get(selectedNodeId) || null;
+  }, [selectedNodeId, treeData]);
 
-  // Connected edges for the selected node
+  // Connected edges for selected concept node (used by inspector's cross-links)
   const { connectedEdges } = useMemo(() => {
-    if (!selectedNodeId || !graph?.edges) return { connectedEdges: [] };
-    return getConnectedEdgesAndNeighbors(selectedNodeId, graph.edges);
-  }, [selectedNodeId, graph?.edges]);
+    if (!selectedNode || selectedNode.kind !== "concept" || !graph?.edges) {
+      return { connectedEdges: [] };
+    }
+    const targetConceptId = selectedNode.conceptNodeId || selectedNode.id;
+    return getConnectedEdgesAndNeighbors(targetConceptId, graph.edges);
+  }, [selectedNode, graph?.edges]);
 
-  // Generate / Regenerate graph handler
+  // Lookup map of raw graph nodes for inspector cross-links
+  const allConceptNodes = useMemo(() => graph?.nodes || [], [graph?.nodes]);
+
   const handleGenerateGraph = async () => {
     if (isNoneReadable || fullDocumentIds.length === 0) return;
 
@@ -89,25 +161,89 @@ function VisualizePanel({
         depth: activeDepth,
       });
 
-      onUpdateSession &&
-        onUpdateSession({
-          graph: result,
-          depth: activeDepth,
-        });
+      onUpdateSession?.({
+        graph: result,
+        depth: activeDepth,
+      });
 
-      // Select first node by default if available
-      if (result.nodes && result.nodes.length > 0) {
-        setSelectedNodeId(result.nodes[0].id);
-      } else {
-        setSelectedNodeId(null);
-      }
       setActiveCategory("all");
+      setExpandedIds(new Set(["__root__"]));
+      setSelectedNodeId("__root__");
+      setFitTrigger((prev) => prev + 1);
     } catch (err) {
       setError(err);
     } finally {
       setIsLoading(false);
     }
   };
+
+  function handleToggleExpand(nodeId) {
+    if (!nodeId) return;
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(nodeId)) {
+        next.delete(nodeId);
+      } else {
+        next.add(nodeId);
+      }
+      return next;
+    });
+  }
+
+  function handleExpandAll() {
+    if (!treeData?.nodeById) return;
+    setExpandedIds(new Set(treeData.nodeById.keys()));
+    setFitTrigger((prev) => prev + 1);
+  }
+
+  function handleCollapseAll() {
+    setExpandedIds(new Set(["__root__"]));
+    if (selectedNodeId && selectedNodeId !== "__root__") {
+      // Keep selection on root or direct Level-1 child visible under __root__
+      const firstLevelIds = new Set((treeData?.root?.children || []).map((c) => c.id));
+      if (!firstLevelIds.has(selectedNodeId)) {
+        setSelectedNodeId("__root__");
+      }
+    }
+    setFitTrigger((prev) => prev + 1);
+  }
+
+  function handleExportMarkdown() {
+    if (!treeData?.root) return;
+    downloadTextFile("concept-map.md", expandableTreeToMarkdown(treeData.root));
+    setExportState("exported");
+    if (exportTimerRef.current !== null) {
+      window.clearTimeout(exportTimerRef.current);
+    }
+    exportTimerRef.current = window.setTimeout(() => {
+      setExportState("idle");
+    }, 2000);
+  }
+
+  function handleInspectorSelectNode(targetNode) {
+    if (!targetNode?.id || !treeData?.parentById) return;
+    const targetId = targetNode.id;
+
+    // If user clicked a cross-category concept while filtered to another category, clear filter and focus after tree updates
+    if (!treeData.nodeById.has(targetId) && activeCategory !== "all") {
+      pendingTargetIdRef.current = targetId;
+      setActiveCategory("all");
+      return;
+    }
+
+    const ancestors = getAncestorIds(targetId, treeData.parentById);
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      for (const ancId of ancestors) {
+        next.add(ancId);
+      }
+      if (targetNode.kind === "category" || targetNode.kind === "root") {
+        next.add(targetId);
+      }
+      return next;
+    });
+    setSelectedNodeId(targetId);
+  }
 
   return (
     <div className="flex h-full flex-col space-y-4">
@@ -116,14 +252,14 @@ function VisualizePanel({
         <GuestLimitNotice error={error} />
       ) : error ? (
         <div
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 flex items-center justify-between"
+          className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
           role="alert"
         >
-          <span>{error.message || "Visualization failed"}</span>
+          <span>{error.message || "Concept map generation failed"}</span>
           <button
             type="button"
             onClick={() => setError(null)}
-            className="text-red-600 hover:text-red-800 font-bold"
+            className="font-bold text-red-600 hover:text-red-800"
             aria-label="Dismiss error"
           >
             &times;
@@ -134,7 +270,7 @@ function VisualizePanel({
       {/* Stale Document Selection Warning */}
       {graph && isStale && (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 shadow-2xs"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 shadow-2xs"
           role="status"
         >
           <div className="flex items-center gap-2">
@@ -145,13 +281,13 @@ function VisualizePanel({
                 clipRule="evenodd"
               />
             </svg>
-            <span>The selected study documents have changed since this visualization was generated.</span>
+            <span>The selected study documents have changed since this concept map was generated.</span>
           </div>
           <button
             type="button"
             disabled={isLoading || isNoneReadable}
             onClick={handleGenerateGraph}
-            className="rounded bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-700 disabled:opacity-50"
+            className="rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-700 disabled:opacity-50"
           >
             Update Visualization
           </button>
@@ -160,42 +296,44 @@ function VisualizePanel({
 
       {/* Initial Hero / Empty State */}
       {!graph && !isLoading && (
-        <div className="rounded-xl border border-slate-200 bg-surface p-6 shadow-xs sm:p-8">
-          <div className="mx-auto max-w-xl text-center space-y-4">
-            <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-accent-100 text-accent-700">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-6 w-6">
-                <circle cx="12" cy="12" r="3" />
-                <circle cx="4" cy="6" r="2" />
-                <circle cx="20" cy="6" r="2" />
-                <circle cx="6" cy="18" r="2" />
-                <circle cx="18" cy="18" r="2" />
-                <path d="M6 6l4 4m4 0l4-4M6 18l4-4m4 0l4 4" />
+        <div className="rounded-2xl border border-slate-200/80 bg-surface p-6 shadow-xs sm:p-8">
+          <div className="mx-auto max-w-xl space-y-4 text-center">
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-accent-200 bg-accent-50 text-accent-700">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-6 w-6" aria-hidden="true">
+                <circle cx="5" cy="12" r="2.5" />
+                <circle cx="13" cy="6.5" r="2" />
+                <circle cx="13" cy="17.5" r="2" />
+                <circle cx="20" cy="6.5" r="1.75" />
+                <circle cx="20" cy="12" r="1.75" />
+                <circle cx="20" cy="17.5" r="1.75" />
+                <path d="M7.5 12H10m0 0c1.2 0 1-5.5 1-5.5m-1 5.5c1.2 0 1 5.5 1 5.5M15 6.5h3.25M15 17.5h3.25" strokeLinecap="round" />
               </svg>
             </div>
 
             <div>
-              <h3 className="text-lg font-bold text-slate-900">Interactive Concept Network</h3>
+              <h3 className="lf-display text-lg font-bold text-slate-900">
+                Interactive Concept Map Studio
+              </h3>
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                Visualize Mode analyzes your selected study material to build an interactive concept graph.
-                Explore relationships, connected dependencies, and grounded source citations.
+                Explore your study material as a click-to-expand concept tree. Drill into branches, trace relationships, and inspect grounded source excerpts side by side.
               </p>
             </div>
 
             {/* Depth Selector */}
-            <div className="flex items-center justify-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Graph Depth:
+                Map Depth:
               </span>
-              <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5">
+              <div className="inline-flex rounded-lg border border-slate-200 bg-surface-subtle p-0.5">
                 {VISUALIZE_DEPTHS.map((depth) => (
                   <button
                     key={depth.id}
                     type="button"
                     disabled={isLoading}
                     onClick={() => setActiveDepth(depth.id)}
-                    className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                       activeDepth === depth.id
-                        ? "bg-surface text-slate-900 shadow-xs"
+                        ? "bg-surface text-slate-900 shadow-2xs"
                         : "text-slate-600 hover:text-slate-900"
                     }`}
                   >
@@ -205,64 +343,64 @@ function VisualizePanel({
               </div>
             </div>
 
-            <div className="pt-3">
+            <div className="pt-2">
               <button
                 type="button"
                 disabled={isLoading || isNoneReadable}
                 onClick={handleGenerateGraph}
-                className="inline-flex items-center gap-2 rounded-lg bg-accent-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-2 rounded-xl bg-accent-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Generate Concept Graph
+                Generate Concept Map
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Loading Skeleton */}
+      {/* Loading Skeleton with Flow Companion */}
       {isLoading && (
-        <div className="flex flex-1 min-h-[450px] flex-col items-center justify-center rounded-xl border border-slate-200 bg-surface p-8 shadow-xs">
-          <div className="h-10 w-10 animate-spin rounded-full border-3 border-accent-200 border-t-accent-600 mb-3" />
-          <p className="text-sm font-semibold text-slate-800">Synthesizing Concept Network...</p>
-          <p className="mt-1 text-xs text-slate-500 max-w-sm text-center">
-            Extracting core concepts, cross-document relations, and grounded citations across your study material.
+        <div className="flex min-h-[480px] flex-1 flex-col items-center justify-center rounded-2xl border border-slate-200/80 bg-surface p-8 shadow-xs">
+          <FlowMascot mood="thinking" size="md" />
+          <p className="lf-display mt-3 text-sm font-semibold text-slate-800">
+            Synthesizing Concept Network...
+          </p>
+          <p className="mt-1 max-w-sm text-center text-xs text-slate-500">
+            Building interactive concept branches, relationships, and grounded citations across your study material.
           </p>
         </div>
       )}
 
-      {/* Active Graph Interactive View */}
-      {graph && !isLoading && (
-        <div className="flex flex-1 flex-col space-y-3 min-h-[500px]">
+      {/* Active Expandable Concept Map View */}
+      {graph && !isLoading && treeData && (
+        <div className="flex min-h-[580px] flex-1 flex-col space-y-3">
           {/* Top Control Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-surface px-4 py-3 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-surface px-4 py-3 shadow-xs">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-900 truncate">
-                  {graph.title || "Concept Network"}
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="lf-display truncate text-sm font-bold text-slate-900">
+                  {graph.title || "Concept Map"}
                 </h3>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 shrink-0">
-                  {graph.nodes?.length || 0} nodes • {graph.edges?.length || 0} edges
+                <span className="shrink-0 rounded-full border border-slate-200/80 bg-surface-subtle px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+                  {graph.nodes?.length || 0} concepts · {graph.edges?.length || 0} links
                 </span>
               </div>
               {graph.summary && (
-                <p className="mt-0.5 text-xs text-slate-500 line-clamp-1">{graph.summary}</p>
+                <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">{graph.summary}</p>
               )}
             </div>
 
-            {/* Depth & Action Controls */}
-            <div className="flex items-center gap-2">
-              <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5">
+            {/* Depth, Tree & Export Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg border border-slate-200/80 bg-surface-subtle p-0.5">
                 {VISUALIZE_DEPTHS.map((depth) => (
                   <button
                     key={depth.id}
                     type="button"
                     disabled={isLoading}
-                    onClick={() => {
-                      setActiveDepth(depth.id);
-                    }}
-                    className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                    onClick={() => setActiveDepth(depth.id)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                       activeDepth === depth.id
-                        ? "bg-surface text-slate-900 shadow-xs"
+                        ? "bg-surface text-slate-900 shadow-2xs"
                         : "text-slate-600 hover:text-slate-900"
                     }`}
                   >
@@ -271,11 +409,35 @@ function VisualizePanel({
                 ))}
               </div>
 
+              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200/80 bg-surface-subtle/60 p-0.5">
+                <button
+                  type="button"
+                  onClick={handleExpandAll}
+                  className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-surface hover:text-slate-900"
+                >
+                  Expand All
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCollapseAll}
+                  className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-surface hover:text-slate-900"
+                >
+                  Collapse
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportMarkdown}
+                  className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-surface hover:text-slate-900"
+                >
+                  {exportState === "exported" ? "Exported!" : "Export .md"}
+                </button>
+              </div>
+
               <button
                 type="button"
                 disabled={isLoading || isNoneReadable}
                 onClick={handleGenerateGraph}
-                className="rounded-lg bg-accent-50 px-2.5 py-1 text-xs font-semibold text-accent-700 hover:bg-accent-100 transition"
+                className="rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-1.5 text-xs font-semibold text-accent-700 transition-colors hover:bg-accent-100 disabled:opacity-50"
               >
                 Regenerate
               </button>
@@ -285,29 +447,31 @@ function VisualizePanel({
           {/* Category Filter Chips Bar */}
           {categories.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
-              <span className="text-[11px] font-medium text-slate-500 mr-1 shrink-0">Categories:</span>
+              <span className="mr-1 shrink-0 text-[11px] font-medium text-slate-500">
+                Branches:
+              </span>
               <button
                 type="button"
                 onClick={() => setActiveCategory("all")}
-                className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition shrink-0 ${
+                className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium transition ${
                   activeCategory === "all"
                     ? "bg-accent-600 text-white"
-                    : "border border-slate-200 bg-surface text-slate-700 hover:bg-slate-100"
+                    : "border border-slate-200 bg-surface text-slate-700 hover:bg-surface-subtle"
                 }`}
               >
-                All ({layoutNodes.length})
+                All ({allConceptNodes.length})
               </button>
               {categories.map((cat) => {
-                const count = layoutNodes.filter((n) => n.category === cat).length;
+                const count = allConceptNodes.filter((n) => n.category === cat).length;
                 return (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setActiveCategory(cat)}
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition shrink-0 ${
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium transition ${
                       activeCategory === cat
                         ? "bg-accent-600 text-white"
-                        : "border border-slate-200 bg-surface text-slate-700 hover:bg-slate-100"
+                        : "border border-slate-200 bg-surface text-slate-700 hover:bg-surface-subtle"
                     }`}
                   >
                     {cat} ({count})
@@ -317,27 +481,29 @@ function VisualizePanel({
             </div>
           )}
 
-          {/* Main 2-Column Split: Graph Canvas (left) and Concept Inspector (right) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-[460px]">
-            {/* Graph Canvas Column */}
-            <div className="lg:col-span-8 flex flex-col h-full min-h-[420px]">
-              <ConceptGraphCanvas
-                nodes={filteredNodes}
-                edges={filteredEdges}
+          {/* Main 12-Column Split: Expandable Tree Canvas (8) and Synchronized Content Inspector (4) */}
+          <div className="grid min-h-[540px] flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="flex h-full min-h-[540px] flex-col lg:col-span-8">
+              <ExpandableMapCanvas
+                visibleNodes={visibleNodes}
+                visibleLinks={visibleLinks}
+                bounds={bounds}
                 selectedNodeId={selectedNodeId}
+                activePathIds={activePathIds}
+                fitTrigger={fitTrigger}
                 onSelectNode={(node) => setSelectedNodeId(node ? node.id : null)}
+                onToggleExpand={handleToggleExpand}
               />
             </div>
 
-            {/* Concept Node Inspector Column */}
-            <div className="lg:col-span-4 flex flex-col h-full min-h-[420px] rounded-xl border border-slate-200 bg-surface overflow-hidden shadow-xs">
+            <div className="flex h-full min-h-[540px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-surface shadow-xs lg:col-span-4">
               <ConceptNodeInspector
                 selectedNode={selectedNode}
                 connectedEdges={connectedEdges}
-                allNodes={layoutNodes}
+                allNodes={allConceptNodes}
                 citations={graph.citations || []}
                 documentLookup={documentLookup}
-                onSelectNode={(node) => setSelectedNodeId(node ? node.id : null)}
+                onSelectNode={handleInspectorSelectNode}
                 onClose={() => setSelectedNodeId(null)}
               />
             </div>

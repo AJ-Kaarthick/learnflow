@@ -204,3 +204,359 @@ export function isGraphStale(currentDocIds = [], graphDocIds = []) {
 
   return currentSorted.some((id, idx) => id !== graphSorted[idx]);
 }
+
+function normalizeConceptTreeNode(node) {
+  const category =
+    typeof node.category === "string" && node.category.trim() ? node.category.trim() : "General";
+  const importance =
+    typeof node.importance === "number" && Number.isFinite(node.importance) ? node.importance : 1.0;
+
+  return {
+    id: node.id,
+    kind: "concept",
+    label: node.label || node.id,
+    summary: node.summary || "",
+    category,
+    importance,
+    documentIds: Array.isArray(node.document_ids) ? [...node.document_ids] : [],
+    conceptNodeId: node.id,
+    children: [],
+  };
+}
+
+function buildCycleSafeHierarchy(groupConcepts, edges, maxDepth = 3) {
+  if (!groupConcepts || groupConcepts.length === 0) {
+    return [];
+  }
+
+  const sorted = [...groupConcepts].sort((a, b) => {
+    const impDiff = (b.importance ?? 1) - (a.importance ?? 1);
+    if (impDiff !== 0) return impDiff;
+    const labelDiff = (a.label || "").localeCompare(b.label || "");
+    if (labelDiff !== 0) return labelDiff;
+    return String(a.id).localeCompare(String(b.id));
+  });
+
+  const nodeById = new Map(sorted.map((n) => [n.id, n]));
+  const groupIds = new Set(sorted.map((n) => n.id));
+  const childrenMap = new Map(sorted.map((n) => [n.id, []]));
+  const incomingSources = new Map(sorted.map((n) => [n.id, []]));
+
+  for (const edge of edges || []) {
+    if (!edge || !groupIds.has(edge.source) || !groupIds.has(edge.target) || edge.source === edge.target) {
+      continue;
+    }
+    const existingTargets = childrenMap.get(edge.source);
+    if (!existingTargets.includes(edge.target)) {
+      existingTargets.push(edge.target);
+    }
+    const existingSources = incomingSources.get(edge.target);
+    if (!existingSources.includes(edge.source)) {
+      existingSources.push(edge.source);
+    }
+  }
+
+  // Sort outgoing neighbor lists deterministically by child importance desc, label asc
+  for (const [, targets] of childrenMap.entries()) {
+    targets.sort((idA, idB) => {
+      const a = nodeById.get(idA);
+      const b = nodeById.get(idB);
+      const impDiff = (b.importance ?? 1) - (a.importance ?? 1);
+      if (impDiff !== 0) return impDiff;
+      return (a.label || "").localeCompare(b.label || "");
+    });
+  }
+
+  const initialRoots = sorted.filter((node) => {
+    const sources = incomingSources.get(node.id) || [];
+    return !sources.some((srcId) => (nodeById.get(srcId)?.importance ?? 1) >= (node.importance ?? 1));
+  });
+
+  if (initialRoots.length === 0) {
+    initialRoots.push(sorted[0]);
+  }
+
+  const visited = new Set();
+  const topLevel = [];
+
+  function expandFromRoot(seedNode) {
+    if (visited.has(seedNode.id)) return;
+    visited.add(seedNode.id);
+    topLevel.push(seedNode);
+
+    const queue = [{ node: seedNode, depth: 1 }];
+    while (queue.length > 0) {
+      const { node, depth } = queue.shift();
+      if (depth >= maxDepth) {
+        continue;
+      }
+      const neighborIds = childrenMap.get(node.id) || [];
+      for (const targetId of neighborIds) {
+        if (visited.has(targetId)) continue;
+        visited.add(targetId);
+        const childNode = nodeById.get(targetId);
+        node.children.push(childNode);
+        queue.push({ node: childNode, depth: depth + 1 });
+      }
+    }
+  }
+
+  for (const rootCandidate of initialRoots) {
+    expandFromRoot(rootCandidate);
+  }
+
+  // Guarantee zero dropped concepts if cycles or depth limits left isolated subtrees unvisited
+  for (const candidate of sorted) {
+    if (!visited.has(candidate.id)) {
+      expandFromRoot(candidate);
+    }
+  }
+
+  return topLevel;
+}
+
+/**
+ * Builds a deterministic, cycle-safe expandable tree from a VisualizeGraphResponse.
+ */
+export function buildExpandableConceptTree(graph) {
+  if (!graph || !Array.isArray(graph.nodes) || graph.nodes.length === 0) {
+    return null;
+  }
+
+  const root = {
+    id: "__root__",
+    kind: "root",
+    label: graph.title || "Concept Map",
+    summary: graph.summary || "",
+    category: null,
+    importance: null,
+    documentIds: Array.isArray(graph.document_ids) ? [...graph.document_ids] : [],
+    conceptNodeId: null,
+    children: [],
+  };
+
+  const namedCategories = getGraphCategories(graph.nodes);
+  const edges = Array.isArray(graph.edges) ? graph.edges : [];
+  const normalizedConcepts = graph.nodes.map(normalizeConceptTreeNode);
+
+  if (namedCategories.length >= 2) {
+    const grouped = new Map();
+    for (const cat of namedCategories) {
+      grouped.set(cat, []);
+    }
+    for (const concept of normalizedConcepts) {
+      if (!grouped.has(concept.category)) {
+        grouped.set(concept.category, []);
+      }
+      grouped.get(concept.category).push(concept);
+    }
+
+    for (const [catName, groupNodes] of grouped.entries()) {
+      if (groupNodes.length === 0) continue;
+      const docIdSet = new Set();
+      for (const item of groupNodes) {
+        for (const docId of item.documentIds) {
+          docIdSet.add(docId);
+        }
+      }
+      const categoryBranch = {
+        id: `cat::${catName}`,
+        kind: "category",
+        label: catName,
+        summary: `${groupNodes.length} ${groupNodes.length === 1 ? "concept" : "concepts"} in ${catName}.`,
+        category: catName,
+        importance: null,
+        documentIds: Array.from(docIdSet),
+        conceptNodeId: null,
+        children: buildCycleSafeHierarchy(groupNodes, edges, 3),
+      };
+      root.children.push(categoryBranch);
+    }
+  } else {
+    root.children = buildCycleSafeHierarchy(normalizedConcepts, edges, 3);
+  }
+
+  const nodeById = new Map();
+  const parentById = new Map();
+  let totalConceptCount = 0;
+
+  function indexSubtree(node, parentId) {
+    nodeById.set(node.id, node);
+    parentById.set(node.id, parentId);
+    if (node.kind === "concept") {
+      totalConceptCount += 1;
+    }
+    for (const child of node.children || []) {
+      indexSubtree(child, node.id);
+    }
+  }
+
+  indexSubtree(root, null);
+
+  return {
+    root,
+    nodeById,
+    parentById,
+    totalConceptCount,
+  };
+}
+
+/**
+ * Returns an ordered array of ancestor IDs from root down to direct parent of `nodeId`.
+ */
+export function getAncestorIds(nodeId, parentById) {
+  if (!nodeId || !parentById) return [];
+
+  const getParent = (id) =>
+    parentById instanceof Map ? parentById.get(id) : parentById[id];
+
+  const ancestors = [];
+  const seen = new Set([nodeId]);
+  let currentParent = getParent(nodeId);
+
+  while (currentParent && !seen.has(currentParent)) {
+    seen.add(currentParent);
+    ancestors.unshift(currentParent);
+    currentParent = getParent(currentParent);
+  }
+
+  return ancestors;
+}
+
+/**
+ * Computes a deterministic left-to-right tidy tree layout for visible (expanded) nodes.
+ * Guarantees zero bounding-box overlap between any pair of visible nodes.
+ */
+export function computeExpandableTreeLayout(root, expandedIds, options = {}) {
+  const {
+    nodeWidth = 220,
+    nodeHeight = 48,
+    horizontalGap = 90,
+    verticalGap = 18,
+    padding = 48,
+  } = options;
+
+  if (!root) {
+    return {
+      visibleNodes: [],
+      visibleLinks: [],
+      bounds: { width: 0, height: 0, minX: 0, minY: 0, maxX: 0, maxY: 0 },
+    };
+  }
+
+  const expandedSet =
+    expandedIds instanceof Set ? expandedIds : new Set(Array.isArray(expandedIds) ? expandedIds : []);
+
+  function buildFullMirror(node, depth) {
+    const rawChildren = Array.isArray(node.children) ? node.children : [];
+    const hasChildren = rawChildren.length > 0;
+    const isExpanded = hasChildren && expandedSet.has(node.id);
+    const fullChildren = rawChildren.map((child) => buildFullMirror(child, depth + 1));
+
+    return {
+      source: node,
+      depth,
+      hasChildren,
+      childCount: rawChildren.length,
+      isExpanded,
+      fullChildren,
+      x: 0,
+      y: 0,
+    };
+  }
+
+  const fullRoot = buildFullMirror(root, 0);
+  let nextLeafY = padding;
+
+  // Assign coordinates across the complete tree so expanding or collapsing any
+  // branch preserves fixed (x, y) anchor coordinates for root and all visible peers.
+  function assignCoordinates(mNode) {
+    mNode.x = padding + mNode.depth * (nodeWidth + horizontalGap);
+
+    if (mNode.fullChildren.length === 0) {
+      mNode.y = nextLeafY;
+      nextLeafY += nodeHeight + verticalGap;
+      return mNode.y;
+    }
+
+    const childYs = mNode.fullChildren.map((child) => assignCoordinates(child));
+    mNode.y = (childYs[0] + childYs[childYs.length - 1]) / 2;
+    return mNode.y;
+  }
+
+  assignCoordinates(fullRoot);
+
+  const visibleNodes = [];
+  const visibleLinks = [];
+
+  function collectVisible(mNode) {
+    visibleNodes.push({
+      ...mNode.source,
+      x: Math.round(mNode.x * 10) / 10,
+      y: Math.round(mNode.y * 10) / 10,
+      width: nodeWidth,
+      height: nodeHeight,
+      depth: mNode.depth,
+      hasChildren: mNode.hasChildren,
+      childCount: mNode.childCount,
+      isExpanded: mNode.isExpanded,
+    });
+
+    if (!mNode.isExpanded) {
+      return;
+    }
+
+    for (const child of mNode.fullChildren) {
+      visibleLinks.push({
+        id: `${mNode.source.id}->${child.source.id}`,
+        sourceId: mNode.source.id,
+        targetId: child.source.id,
+        x1: Math.round((mNode.x + nodeWidth) * 10) / 10,
+        y1: Math.round((mNode.y + nodeHeight / 2) * 10) / 10,
+        x2: Math.round(child.x * 10) / 10,
+        y2: Math.round((child.y + nodeHeight / 2) * 10) / 10,
+        category: child.source.category || mNode.source.category || null,
+      });
+      collectVisible(child);
+    }
+  }
+
+  collectVisible(fullRoot);
+
+  const minX = Math.min(...visibleNodes.map((n) => n.x));
+  const minY = Math.min(...visibleNodes.map((n) => n.y));
+  const maxX = Math.max(...visibleNodes.map((n) => n.x + n.width));
+  const maxY = Math.max(...visibleNodes.map((n) => n.y + n.height));
+
+  return {
+    visibleNodes,
+    visibleLinks,
+    bounds: {
+      width: Math.round((maxX - minX + padding * 2) * 10) / 10,
+      height: Math.round((maxY - minY + padding * 2) * 10) / 10,
+      minX: Math.round(minX * 10) / 10,
+      minY: Math.round(minY * 10) / 10,
+      maxX: Math.round(maxX * 10) / 10,
+      maxY: Math.round(maxY * 10) / 10,
+    },
+  };
+}
+
+/**
+ * Converts an expandable concept tree to clean indented Markdown (# Root + bullets).
+ */
+export function expandableTreeToMarkdown(root) {
+  if (!root) return "";
+
+  const lines = [`# ${root.label || "Concept Map"}`];
+
+  function appendChildren(children, depth) {
+    for (const child of children || []) {
+      lines.push(`${"  ".repeat(depth)}- ${child.label}`);
+      appendChildren(child.children, depth + 1);
+    }
+  }
+
+  appendChildren(root.children, 0);
+  return lines.join("\n");
+}

@@ -3,7 +3,6 @@ import EmptyWorkspaceState from "./EmptyWorkspaceState";
 import FlashcardsPanel from "./FlashcardsPanel";
 import LearnPanel from "./LearnPanel.jsx";
 import VisualizePanel from "./VisualizePanel.jsx";
-import MindMapPanel from "./MindMapPanel";
 import NoReadableTextState from "./NoReadableTextState";
 import QuizPanel from "./QuizPanel";
 import SummaryPanel from "./SummaryPanel";
@@ -54,14 +53,13 @@ function formatPageCountOrFileType(document) {
 }
 
 // The study tools, tabbed rather than stacked.
-// Order here also defines tab order in the UI: Learn | Visualize | Summary | Flashcards | Quiz | Mind Map.
+// Order here defines tab order: Learn | Concept Map | Summary | Flashcards | Quiz.
 const STUDY_TABS = [
   { id: "learn", label: "Learn" },
-  { id: "visualize", label: "Visualize" },
+  { id: "visualize", label: "Concept Map" },
   { id: "summary", label: "Summary" },
   { id: "flashcards", label: "Flashcards" },
   { id: "quiz", label: "Quiz" },
-  { id: "mindmap", label: "Mind Map" },
 ];
 const STUDY_TAB_IDS = STUDY_TABS.map((tab) => tab.id);
 
@@ -95,8 +93,10 @@ function StudyWorkspace({
   const [visualizeSession, setVisualizeSession] = useState({ graph: null, depth: "standard" });
 
   // Which study tool is showing. Workspace-wide preference restored from localStorage.
+  // Remaps legacy "mindmap" preference cleanly into the unified "visualize" (Concept Map) studio.
   const [activeTab, setActiveTab] = useState(() => {
     const stored = loadActiveStudyTab();
+    if (stored === "mindmap") return "visualize";
     return STUDY_TAB_IDS.includes(stored) ? stored : STUDY_TAB_IDS[0];
   });
 
@@ -292,7 +292,7 @@ function StudyWorkspace({
                   </>
                 ) : activeTab === "visualize" ? (
                   <>
-                    {" "}Concept network synthesized across all{" "}
+                    {" "}Concept map synthesized across all{" "}
                     <span className="font-semibold text-slate-800">{effectiveSelected.length}</span> selected documents.
                   </>
                 ) : (
@@ -352,7 +352,7 @@ function StudyWorkspace({
           {noReadableText && (
             <p className="text-xs text-amber-700">
               No readable text was detected in this document, so Summary, Flashcards, Quiz, and
-              Mind Map are unavailable for it. This usually means it&apos;s a scanned or
+              Concept Map are unavailable for it. This usually means it&apos;s a scanned or
               image-only file.
             </p>
           )}
@@ -368,7 +368,10 @@ function StudyWorkspace({
 
 
       {/* Tab bar and active panel */}
-      <div className="flex flex-wrap gap-1 border-b border-slate-200" role="tablist">
+      <div
+        className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-slate-200/80 bg-surface-subtle/75 p-1 shadow-2xs"
+        role="tablist"
+      >
         {STUDY_TABS.map((tab) => {
           const isActive = tab.id === activeTab;
           return (
@@ -378,10 +381,10 @@ function StudyWorkspace({
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveTab(tab.id)}
-              className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset ${
+              className={`rounded-xl px-3.5 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset ${
                 isActive
-                  ? "border-accent-600 text-accent-700"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
+                  ? "bg-surface text-accent-700 shadow-xs"
+                  : "text-slate-600 hover:bg-surface/60 hover:text-slate-900"
               }`}
             >
               {tab.label}
@@ -445,14 +448,6 @@ function StudyWorkspace({
               documentId={document.id}
               initialQuestions={cachedContent.quiz}
               onGenerated={(value) => onContentGenerated("quiz", value)}
-            />
-          )}
-          {activeTab === "mindmap" && (
-            <MindMapPanel
-              key={`mindmap-${document.id}`}
-              documentId={document.id}
-              initialMindmap={cachedContent.mindmap}
-              onGenerated={(value) => onContentGenerated("mindmap", value)}
             />
           )}
         </div>
