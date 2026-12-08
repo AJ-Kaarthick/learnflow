@@ -2760,3 +2760,33 @@ LearnFlow V3 Milestone 6 introduces a unified, personalized Home Dashboard (`#/h
 ### Result
 
 LearnFlow V3 Milestone 6 is complete and released. Implementation, pre-QA hardening, automated verification, manual browser QA, and release publication are complete across all five phases, published under release [`v3.0.0-m6`](https://github.com/AJ-Kaarthick/learnflow/releases/tag/v3.0.0-m6).
+
+---
+
+## V3.1 — UI/UX Redesign (5-Phase Workspace Overhaul)
+
+**Date:** 2026-12-08
+
+**Release Tag:** `v3.1.0`
+
+LearnFlow V3.1 delivers a cohesive 5-phase visual, structural, and theme-contrast redesign across the entire workspace while preserving existing backend contracts, test guarantees, and multi-document functionality.
+
+### Scope & Constraints
+
+- **Pure Frontend Overhaul:** Zero backend source, API contract, or database schema changes.
+- **Zero New Dependencies:** Implemented using React, Tailwind CSS v4 semantic tokens, native SVG, and existing utilities (`0` new npm packages).
+- **Theme & Accessibility Compliance:** 100% WCAG-aligned Light Mode, Dark Mode, and 4 accent palettes (`blue`, `purple`, `green`, `orange`), with explicit `data-motion="disabled"` and `prefers-reduced-motion: reduce` support.
+
+### Shipped Phases & Commits
+
+- **Phase 1 — Design System Tokens, Shell & Intro (`cecc46d`):** Added semantic surface/text tokens, `.lf-display` + `JetBrains Mono` typography, frosted header shell, portalized dark-scrim modals (`Modal.jsx`), inline theme-aware `FlowMascot`, and auth-synced boot splash (`IntroSplash.jsx`).
+- **Phase 2 — Home Cockpit Overhaul (`a62f6df`):** Redesigned `#/home` (`HomePage.jsx`) into an asymmetric 8/4 cockpit featuring a scenic SVG hero with state-driven `FlowMascot` (`getCompanionState`), compact 2×2 `LearningPulseRibbon`, compressed caught-up states, and a vertical Recent Activity timeline.
+- **Phase 3 — Unified Click-to-Expand Concept Map (`22cd1f5`):** Consolidated Study's `Visualize` and `Mind Map` tabs into a single NotebookLM-style click-to-expand **Concept Map** (`ExpandableMapCanvas.jsx`) with anchored tree coordinates, 220 ms collapse-into-parent animation, `.md` outline export, and synchronized `ConceptNodeInspector`.
+- **Phase 4 — Side-Mounted Flow Copilot Drawer (`b36d65f`):** Added a portalized slide-over **Flow Copilot** drawer (`CopilotDrawer.jsx`, `Ctrl/Cmd + J`) reusing `<ChatPanel />`, synchronized with active Study document context, featuring 1-click `#/chat` handoff and Chat dark-mode contrast fixes.
+- **Phase 5 — Revision/Progress Polish & Contrast Sweep (`3401cd7`):** Polished `Revision` and `Progress` typography/cards/charts, added `FlowMascot` completion feedback in `RevisionResultsView.jsx`, harmonized Study reading/Auth/Settings panels, and eliminated remaining dark-mode contrast leaks (`bg-white`, `fill-white`, inverted `dark:bg-slate-*`) across active components and pages.
+
+### Final Verification Metrics
+
+- **Frontend Test Suite:** **420/420** passing (`npm test`, 0 failed, 0 skipped).
+- **Production Bundle:** Clean Vite build (`350 modules transformed`, **686.39 kB** JS bundle — reduced from ~1,330 kB by removing Markmap from the active Study path).
+- **Contrast Hygiene:** **0** dark-mode contrast leaks across active views in `frontend/src/components/` and `frontend/src/pages/`.
