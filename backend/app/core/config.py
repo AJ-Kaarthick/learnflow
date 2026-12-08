@@ -25,6 +25,21 @@ class Settings(BaseSettings):
     # gemini_provider.py) to see what your specific key can access.
     gemini_model: str = "gemini-3.1-flash-lite"
 
+    # Ordered comma-separated Gemini fallback models tried after `gemini_model`
+    # when transient failures or retired 404 models occur.
+    gemini_fallback_models: str = "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
+
+    # Resilience controls for upstream AI calls (timeouts, bounded retries, backoff).
+    ai_request_timeout_seconds: float = 45.0
+    ai_max_retries: int = 2
+    ai_retry_base_delay_seconds: float = 0.75
+
+    # Optional OpenAI-compatible backup failover (e.g., OpenRouter free tier).
+    # Remains inactive unless both base URL and API key are configured.
+    ai_fallback_base_url: str = ""
+    ai_fallback_api_key: str = ""
+    ai_fallback_model: str = "openrouter/free"
+
     # Separate from gemini_model because embedding models and text
     # generation models are different product lines that version on
     # their own schedules — Gemini has shipped many generations of
