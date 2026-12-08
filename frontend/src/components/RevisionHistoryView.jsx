@@ -150,7 +150,7 @@ function RevisionHistoryView({
     <div className="mx-auto max-w-4xl p-4 sm:p-6 lg:p-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          <h1 className="lf-display text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
             Revision Session History
           </h1>
           <p className="text-xs text-slate-500">
@@ -179,7 +179,7 @@ function RevisionHistoryView({
           return (
             <div
               key={session.id}
-              className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-surface p-5 shadow-xs transition-shadow hover:shadow-sm sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs transition-shadow hover:shadow-sm sm:flex-row sm:items-center"
             >
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">

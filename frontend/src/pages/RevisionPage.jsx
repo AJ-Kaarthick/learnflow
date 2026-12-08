@@ -192,7 +192,7 @@ function RevisionPage() {
   const showSubNav = viewMode === "launcher" || viewMode === "history";
 
   return (
-    <main aria-label="Revision" className="min-w-0 flex-1 min-h-0 overflow-y-auto bg-slate-50/50 py-6">
+    <main aria-label="Revision" className="min-w-0 flex-1 min-h-0 overflow-y-auto bg-canvas/40 py-6">
       {/* Resuming loader indicator */}
       {isResuming ? (
         <div
@@ -228,7 +228,7 @@ function RevisionPage() {
           {/* Sub-Navigation between New Session and History */}
           {showSubNav && (
             <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 mb-6">
-              <div className="inline-flex rounded-lg border border-slate-200 bg-surface p-1 shadow-2xs">
+              <div className="inline-flex rounded-xl border border-slate-200/80 bg-surface p-1 shadow-xs">
                 <button
                   type="button"
                   onClick={() => setViewMode("launcher")}

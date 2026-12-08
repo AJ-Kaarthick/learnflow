@@ -22,14 +22,14 @@ function LearnCurriculum({
   return (
     <div className="space-y-4">
       {/* Course header */}
-      <div className="rounded-xl border border-slate-200 bg-surface p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 bg-surface p-4 shadow-xs">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent-700">
           <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4" aria-hidden="true">
             <path d="M10.75 16.82A7.462 7.462 0 0 1 15 15.5c.71 0 1.396.098 2.046.282A.75.75 0 0 0 18 15.06v-11a.75.75 0 0 0-.546-.721A9.006 9.006 0 0 0 15 3a8.963 8.963 0 0 0-4.25 1.065V16.82ZM9.25 4.065A8.963 8.963 0 0 0 5 3c-.85 0-1.673.118-2.454.339A.75.75 0 0 0 2 4.06v11a.75.75 0 0 0 .954.721A7.506 7.506 0 0 1 5 15.5c1.579 0 3.042.487 4.25 1.32V4.065Z" />
           </svg>
           Study Curriculum
         </div>
-        <h3 className="mt-1 text-base font-semibold text-slate-900">{outline.title}</h3>
+        <h3 className="lf-display mt-1 text-base font-semibold text-slate-900">{outline.title}</h3>
         {outline.description && (
           <p className="mt-1 text-xs leading-relaxed text-slate-600">{outline.description}</p>
         )}
@@ -88,7 +88,7 @@ function LearnCurriculum({
           return (
             <div
               key={topic.id}
-              className={`rounded-lg border transition-all ${
+              className={`rounded-xl border transition-all ${
                 isTopicActive
                   ? "border-accent-300 bg-accent-50/70 shadow-xs"
                   : "border-slate-200 bg-surface hover:border-slate-300 hover:bg-slate-50/60"

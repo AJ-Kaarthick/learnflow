@@ -88,9 +88,9 @@ function QuizPanel({ documentId, initialQuestions = [], onGenerated }) {
   );
 
   return (
-    <div className="space-y-4 rounded-xl border border-slate-300 bg-surface p-5 shadow-sm">
+    <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold tracking-tight text-slate-900">Quiz</h2>
+        <h2 className="lf-display text-base font-semibold tracking-tight text-slate-900">Quiz</h2>
         <div className="flex flex-wrap items-center gap-2">
           {questions.length > 0 && (
             <>
@@ -193,7 +193,7 @@ function QuizPanel({ documentId, initialQuestions = [], onGenerated }) {
       )}
 
       {submitted && (
-        <p className="text-sm font-semibold text-slate-900">
+        <p className="font-mono tabular-nums text-sm font-semibold text-slate-900">
           Score: {score}/{questions.length}
         </p>
       )}

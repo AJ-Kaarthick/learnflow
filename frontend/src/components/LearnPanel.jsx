@@ -315,7 +315,7 @@ function LearnPanel({
 
       {/* Initial Hero / Uncut State */}
       {!hasOutline && (
-        <div className="rounded-xl border border-slate-200 bg-surface p-6 shadow-xs sm:p-8">
+        <div className="rounded-2xl border border-slate-200/80 bg-surface p-6 shadow-xs sm:p-8">
           <div className="mx-auto max-w-xl text-center space-y-4">
             <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-accent-100 text-accent-700">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-6 w-6" aria-hidden="true">
@@ -324,7 +324,7 @@ function LearnPanel({
             </div>
 
             <div>
-              <h3 className="text-lg font-bold text-slate-900">Personalized Study Curriculum</h3>
+              <h3 className="lf-display text-lg font-bold text-slate-900">Personalized Study Curriculum</h3>
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
                 Learn Mode analyzes your selected documents to construct a structured curriculum with
                 grounded explanations, key definitions, and source citations.
@@ -377,7 +377,7 @@ function LearnPanel({
 
       {/* Generating Outline Loading Skeleton */}
       {isOutlineLoading && (
-        <div className="rounded-xl border border-slate-200 bg-surface p-6 space-y-4 animate-pulse">
+        <div className="rounded-2xl border border-slate-200/80 bg-surface p-6 space-y-4 animate-pulse">
           <div className="h-5 w-1/3 rounded bg-slate-200" />
           <div className="h-3.5 w-2/3 rounded bg-slate-200/70" />
           <div className="pt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -404,7 +404,7 @@ function LearnPanel({
 
           {/* Right Column: Topic Deep Dive Viewer */}
           <div className="lg:col-span-8 xl:col-span-8">
-            <div className="rounded-xl border border-slate-200 bg-surface p-5 shadow-xs">
+            <div className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
               <LearnTopicViewer
                 topicTitle={currentTopicTitle}
                 parentTopicTitle={parentTopicTitle}

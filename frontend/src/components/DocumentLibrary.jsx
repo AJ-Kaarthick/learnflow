@@ -103,7 +103,7 @@ function DocumentLibrary({
           value={sort}
           onChange={(event) => setSort(event.target.value)}
           aria-label="Sort documents"
-          className="shrink-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+          className="shrink-0 rounded-md border border-slate-300 bg-surface px-2 py-1.5 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
         >
           {SORT_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>

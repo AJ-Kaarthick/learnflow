@@ -1,4 +1,5 @@
 import { useState } from "react";
+import FlowMascot from "./FlowMascot.jsx";
 import {
   formatDate,
   formatPercentageScore,
@@ -40,20 +41,26 @@ function RevisionResultsView({ session, onBackToHistory, onRetake }) {
     <div className="mx-auto max-w-4xl p-4 sm:p-6 lg:p-8">
       {/* Header Bar */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-md bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-              Completed Session Review
-            </span>
-            {session.completed_at && (
-              <span className="text-xs text-slate-400">
-                Completed on {formatDate(session.completed_at)}
+        <div className="flex items-center gap-3.5">
+          <FlowMascot
+            mood={typeof session.score === "number" && session.score >= 0.7 ? "celebrate" : "focus"}
+            size="sm"
+          />
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-md bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                Completed Session Review
               </span>
-            )}
+              {session.completed_at && (
+                <span className="text-xs text-slate-400">
+                  Completed on {formatDate(session.completed_at)}
+                </span>
+              )}
+            </div>
+            <h1 className="lf-display mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              {session.title || "Revision Session"}
+            </h1>
           </div>
-          <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-            {session.title || "Revision Session"}
-          </h1>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -75,16 +82,16 @@ function RevisionResultsView({ session, onBackToHistory, onRetake }) {
       </div>
 
       {/* Summary Metrics Banner */}
-      <div className="mb-8 grid grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-surface p-5 shadow-xs sm:grid-cols-4">
+      <div className="mb-8 grid grid-cols-2 gap-4 rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs sm:grid-cols-4">
         <div>
           <p className="text-xs font-medium text-slate-500">Official Final Score</p>
-          <p className="mt-1 text-2xl font-bold text-accent-700">
+          <p className="mt-1 font-mono tabular-nums text-2xl font-bold text-accent-700">
             {formatPercentageScore(session.score)}
           </p>
         </div>
         <div>
           <p className="text-xs font-medium text-slate-500">Questions Completed</p>
-          <p className="mt-1 text-2xl font-bold text-slate-800">
+          <p className="mt-1 font-mono tabular-nums text-2xl font-bold text-slate-800">
             {session.total_questions}
           </p>
         </div>
@@ -168,7 +175,7 @@ function RevisionResultsView({ session, onBackToHistory, onRetake }) {
           return (
             <div
               key={question.id}
-              className="rounded-xl border border-slate-200 bg-surface p-6 shadow-xs space-y-4"
+              className="rounded-2xl border border-slate-200/80 bg-surface p-6 shadow-xs space-y-4"
             >
               {/* Question Meta Header */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -192,7 +199,7 @@ function RevisionResultsView({ session, onBackToHistory, onRetake }) {
                   )}
                   {attempts.length > 1 && bestAttempt && (
                     <span
-                      className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                      className="rounded-md border border-slate-200 bg-surface-subtle px-2 py-0.5 font-mono tabular-nums text-[11px] font-medium text-slate-700"
                       title={`Best historical attempt: Attempt #${bestAttempt.attempt_number} with score ${formatPercentageScore(bestAttempt.score)}`}
                     >
                       Best Attempt: {formatPercentageScore(bestAttempt.score)}
@@ -344,8 +351,8 @@ function RevisionResultsView({ session, onBackToHistory, onRetake }) {
 
                   {/* Model / Reference Answer */}
                   {(latestAttempt.correct_answer || question.correct_answer) && !isMCQ && (
-                    <div className="mt-3 rounded-md border border-emerald-300/40 bg-emerald-100/40 p-3 text-xs text-emerald-950 dark:text-emerald-100">
-                      <p className="font-semibold text-[11px] uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                    <div className="mt-3 rounded-md border border-emerald-300/40 bg-emerald-100/40 p-3 text-xs text-emerald-950">
+                      <p className="font-semibold text-[11px] uppercase tracking-wider text-emerald-800">
                         Model Answer / Reference
                       </p>
                       <p className="mt-1 leading-relaxed">
@@ -401,17 +408,17 @@ function RevisionResultsView({ session, onBackToHistory, onRetake }) {
                               <span className="font-bold text-slate-700">
                                 Attempt #{att.attempt_number}
                                 {isLatest && (
-                                  <span className="ml-2 rounded-full border border-accent-300/40 bg-accent-100 px-2 py-0.5 text-[10px] font-semibold text-accent-800 dark:text-accent-200">
+                                  <span className="ml-2 rounded-full border border-accent-300/40 bg-accent-100 px-2 py-0.5 text-[10px] font-semibold text-accent-800">
                                     Latest (Official)
                                   </span>
                                 )}
                                 {isBestNonLatest && (
-                                  <span className="ml-2 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                                  <span className="ml-2 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
                                     Best Attempt
                                   </span>
                                 )}
                               </span>
-                              <span className="font-semibold text-slate-600">
+                              <span className="font-mono tabular-nums font-semibold text-slate-600">
                                 Score: {formatPercentageScore(att.score)}
                               </span>
                             </div>

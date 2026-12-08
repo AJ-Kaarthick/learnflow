@@ -47,7 +47,7 @@ function SegmentedControl({ legend, options, value, onChange, renderOption }) {
               role="radio"
               aria-checked={isActive}
               onClick={() => onChange(option)}
-              className={`rounded-md border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset ${
+              className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset ${
                 isActive
                   ? "border-accent-600 bg-accent-600 text-white"
                   : "border-slate-300 text-slate-700 hover:bg-slate-50"
@@ -65,7 +65,7 @@ function SegmentedControl({ legend, options, value, onChange, renderOption }) {
 function SettingsSection({ title, children }) {
   return (
     <section className="space-y-4">
-      <h3 className="text-sm font-semibold tracking-tight text-slate-900">{title}</h3>
+      <h3 className="lf-display text-sm font-semibold tracking-tight text-slate-900">{title}</h3>
       {children}
     </section>
   );

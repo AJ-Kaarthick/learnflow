@@ -63,9 +63,9 @@ function SummaryPanel({ documentId, initialSummary = null, onGenerated }) {
   const isLoading = status === "loading";
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-surface p-5 shadow-sm">
+    <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold tracking-tight text-slate-900">Summary</h2>
+        <h2 className="lf-display text-base font-semibold tracking-tight text-slate-900">Summary</h2>
         <div className="flex flex-wrap items-center gap-2">
           {summary && (
             <>

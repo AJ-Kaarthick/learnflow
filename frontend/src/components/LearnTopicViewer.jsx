@@ -28,7 +28,7 @@ function LearnTopicViewer({
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-bold tracking-tight text-slate-900">{topicTitle}</h2>
+          <h2 className="lf-display text-xl font-bold tracking-tight text-slate-900">{topicTitle}</h2>
           {activeAction && (
             <span className="rounded-full bg-accent-100 px-2.5 py-0.5 text-xs font-semibold text-accent-800 capitalize">
               {activeAction === "elaborate" ? "Deep Dive" : activeAction} Mode
@@ -80,7 +80,7 @@ function LearnTopicViewer({
 
           {/* Key Terms */}
           {Array.isArray(topicContent.key_terms) && topicContent.key_terms.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-surface p-4 shadow-xs">
+            <div className="rounded-2xl border border-slate-200/80 bg-surface p-4 shadow-xs">
               <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 <svg
                   viewBox="0 0 20 20"
@@ -155,7 +155,7 @@ function LearnTopicViewer({
           <LearnCitations sources={topicContent.sources || []} />
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-surface p-6 text-center text-xs text-slate-500">
+        <div className="rounded-2xl border border-slate-200/80 bg-surface p-6 text-center text-xs text-slate-500">
           Select a topic or click an action above to view the explanation.
         </div>
       )}

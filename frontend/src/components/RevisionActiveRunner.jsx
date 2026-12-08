@@ -95,13 +95,13 @@ function RevisionActiveRunner({ session, onExit, onReview }) {
   if (runnerState.isCompleted) {
     return (
       <div className="mx-auto max-w-3xl p-4 sm:p-6 lg:p-8">
-        <div className="rounded-2xl border border-emerald-200 bg-surface p-8 text-center shadow-sm">
+        <div className="rounded-2xl border border-emerald-200/80 bg-surface p-8 text-center shadow-xs">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="h-8 w-8" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
             </svg>
           </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="lf-display mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             Revision Session Complete!
           </h1>
           <p className="mt-1 text-sm text-slate-500">
@@ -111,13 +111,13 @@ function RevisionActiveRunner({ session, onExit, onReview }) {
           <div className="mt-8 grid grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-slate-50/50 p-6 sm:grid-cols-3">
             <div>
               <p className="text-xs font-medium text-slate-500">Final Score</p>
-              <p className="mt-1 text-2xl font-bold text-accent-700">
+              <p className="mt-1 font-mono tabular-nums text-2xl font-bold text-accent-700">
                 {formatPercentageScore(runnerState.finalScore)}
               </p>
             </div>
             <div>
               <p className="text-xs font-medium text-slate-500">Questions Completed</p>
-              <p className="mt-1 text-2xl font-bold text-slate-800">
+              <p className="mt-1 font-mono tabular-nums text-2xl font-bold text-slate-800">
                 {progress.answered} / {progress.total}
               </p>
             </div>
@@ -191,7 +191,7 @@ function RevisionActiveRunner({ session, onExit, onReview }) {
               </span>
             )}
           </div>
-          <h1 className="mt-1 text-lg font-bold text-slate-900 sm:text-xl">
+          <h1 className="lf-display mt-1 text-lg font-bold text-slate-900 sm:text-xl">
             {runnerState.session.title || "Revision Session"}
           </h1>
         </div>
@@ -209,10 +209,10 @@ function RevisionActiveRunner({ session, onExit, onReview }) {
       <div className="mb-6 space-y-2">
         <div className="flex items-center justify-between text-xs text-slate-500">
           <span>
-            Question <span className="font-semibold text-slate-900">{runnerState.currentIndex + 1}</span> of{" "}
-            {runnerState.questions.length}
+            Question <span className="font-mono tabular-nums font-semibold text-slate-900">{runnerState.currentIndex + 1}</span> of{" "}
+            <span className="font-mono tabular-nums">{runnerState.questions.length}</span>
           </span>
-          <span>
+          <span className="font-mono tabular-nums">
             {progress.answered} answered ({progress.percentage}%)
           </span>
         </div>
@@ -254,7 +254,7 @@ function RevisionActiveRunner({ session, onExit, onReview }) {
       </div>
 
       {/* Main Question Card */}
-      <div className="rounded-xl border border-slate-200 bg-surface p-6 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 bg-surface p-6 shadow-xs">
         {/* Question Type & Source Meta */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
@@ -456,7 +456,7 @@ function RevisionActiveRunner({ session, onExit, onReview }) {
                   </p>
                 </div>
               </div>
-              <span className="rounded-md border border-slate-200 bg-surface px-2.5 py-1 text-xs font-bold text-slate-800 shadow-2xs">
+              <span className="rounded-md border border-slate-200 bg-surface px-2.5 py-1 font-mono tabular-nums text-xs font-bold text-slate-800 shadow-2xs">
                 Score: {formatPercentageScore(latestAttempt.score)}
               </span>
             </div>

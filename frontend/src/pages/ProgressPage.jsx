@@ -292,7 +292,7 @@ function ProgressPage() {
   // Identity is still resolving: render loading shell without leaking prior identity data
   if (authStatus === "loading" || !currentScope) {
     return (
-      <main aria-label="Progress Workspace" className="min-w-0 flex-1 min-h-0 overflow-y-auto bg-slate-50/50 py-6">
+      <main aria-label="Progress Workspace" className="min-w-0 flex-1 min-h-0 overflow-y-auto bg-canvas/40 py-6">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="flex h-64 items-center justify-center rounded-xl border border-slate-200 bg-surface p-12 shadow-2xs">
             <div className="flex flex-col items-center gap-3">
@@ -339,7 +339,7 @@ function ProgressPage() {
   );
 
   return (
-    <main aria-label="Progress Workspace" className="min-w-0 flex-1 min-h-0 overflow-y-auto bg-slate-50/50 py-6">
+    <main aria-label="Progress Workspace" className="min-w-0 flex-1 min-h-0 overflow-y-auto bg-canvas/40 py-6">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -350,7 +350,7 @@ function ProgressPage() {
               </span>
               <span className="text-xs text-slate-400">On-demand intelligence</span>
             </div>
-            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            <h1 className="lf-display mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               Learner Analytics &amp; Recommendations
             </h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -409,7 +409,7 @@ function ProgressPage() {
             {/* Overview KPI Cards */}
             <section aria-label="Key Performance Indicators" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {/* Overall Mastery */}
-              <div className="rounded-xl border border-slate-200 bg-surface p-5 shadow-2xs">
+              <div className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-slate-500">Overall Mastery</span>
                   <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${overallMasteryInfo.badgeClasses}`}>
@@ -417,7 +417,7 @@ function ProgressPage() {
                   </span>
                 </div>
                 <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-3xl font-bold tracking-tight text-slate-900">
+                  <span className="font-mono tabular-nums text-3xl font-bold tracking-tight text-slate-900">
                     {summary.overall_mastery?.is_assessed ? formatPercent(summary.overall_mastery?.score) : "--"}
                   </span>
                   {!summary.overall_mastery?.is_assessed && (
@@ -432,10 +432,10 @@ function ProgressPage() {
               </div>
 
               {/* Completed Sessions */}
-              <div className="rounded-xl border border-slate-200 bg-surface p-5 shadow-2xs">
+              <div className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
                 <span className="text-xs font-medium text-slate-500">Completed Sessions</span>
                 <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-3xl font-bold tracking-tight text-slate-900">
+                  <span className="font-mono tabular-nums text-3xl font-bold tracking-tight text-slate-900">
                     {summary.total_completed_sessions}
                   </span>
                   <span className="text-xs text-slate-400">sessions</span>
@@ -446,10 +446,10 @@ function ProgressPage() {
               </div>
 
               {/* Accuracy & Mean Score */}
-              <div className="rounded-xl border border-slate-200 bg-surface p-5 shadow-2xs">
+              <div className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
                 <span className="text-xs font-medium text-slate-500">Attempt Accuracy</span>
                 <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-3xl font-bold tracking-tight text-slate-900">
+                  <span className="font-mono tabular-nums text-3xl font-bold tracking-tight text-slate-900">
                     {summary.total_attempts > 0 ? formatPercent(summary.overall_attempt_accuracy) : "--"}
                   </span>
                   {summary.total_attempts > 0 && <span className="text-xs text-slate-400">accuracy</span>}
@@ -460,7 +460,7 @@ function ProgressPage() {
               </div>
 
               {/* Flashcard Recall */}
-              <div className="rounded-xl border border-slate-200 bg-surface p-5 shadow-2xs">
+              <div className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-slate-500">Flashcard Recall</span>
                   <span
@@ -472,7 +472,7 @@ function ProgressPage() {
                   </span>
                 </div>
                 <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-3xl font-bold tracking-tight text-slate-900">
+                  <span className="font-mono tabular-nums text-3xl font-bold tracking-tight text-slate-900">
                     {formatPercent(summary.flashcard_metrics?.recall_rate)}
                   </span>
                   <span className="text-xs text-slate-400">recall rate</span>
@@ -484,10 +484,10 @@ function ProgressPage() {
             </section>
 
             {/* Activity Trends Section */}
-            <section aria-label="Activity Trends" className="rounded-xl border border-slate-200 bg-surface p-5 shadow-2xs">
+            <section aria-label="Activity Trends" className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">Activity Timeline</h2>
+                  <h2 className="lf-display text-base font-semibold text-slate-900">Activity Timeline</h2>
                   <p className="mt-0.5 text-xs text-slate-500">
                     Dual-axis view of revision volume and average score trend across UTC calendar days.
                   </p>
@@ -552,7 +552,7 @@ function ProgressPage() {
                         y1={chartData.padding.top}
                         x2={chartData.width - chartData.padding.right}
                         y2={chartData.padding.top}
-                        stroke="#e2e8f0"
+                        stroke="var(--color-slate-200)"
                         strokeDasharray="3 3"
                       />
                       <line
@@ -560,7 +560,7 @@ function ProgressPage() {
                         y1={chartData.padding.top + (chartData.height - chartData.padding.top - chartData.padding.bottom) / 2}
                         x2={chartData.width - chartData.padding.right}
                         y2={chartData.padding.top + (chartData.height - chartData.padding.top - chartData.padding.bottom) / 2}
-                        stroke="#e2e8f0"
+                        stroke="var(--color-slate-200)"
                         strokeDasharray="3 3"
                       />
                       <line
@@ -568,7 +568,7 @@ function ProgressPage() {
                         y1={chartData.height - chartData.padding.bottom}
                         x2={chartData.width - chartData.padding.right}
                         y2={chartData.height - chartData.padding.bottom}
-                        stroke="#cbd5e1"
+                        stroke="var(--color-slate-300)"
                       />
 
                       {/* Volume Bars */}
@@ -592,7 +592,7 @@ function ProgressPage() {
                           key={idx}
                           points={segment}
                           fill="none"
-                          stroke="#059669"
+                          stroke="var(--color-emerald-600)"
                           strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -606,7 +606,7 @@ function ProgressPage() {
                           cx={pt.x}
                           cy={pt.y}
                           r="3.5"
-                          className="fill-white stroke-emerald-600 transition-colors duration-150 hover:fill-emerald-100 hover:stroke-emerald-700 cursor-pointer"
+                          className="fill-surface stroke-emerald-600 transition-colors duration-150 hover:fill-emerald-100 hover:stroke-emerald-700 cursor-pointer"
                           strokeWidth="2"
                         >
                           <title>{`${pt.dateLabel}: ${pt.scorePercent} average score`}</title>
@@ -653,7 +653,7 @@ function ProgressPage() {
               {(summary.difficulty_distribution || []).map((diff) => {
                 const diffTier = formatMasteryTier(diff.mastery?.tier, diff.mastery?.is_assessed);
                 return (
-                  <div key={diff.difficulty} className="rounded-xl border border-slate-200 bg-surface p-5 shadow-2xs">
+                  <div key={diff.difficulty} className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
                     <div className="flex items-center justify-between">
                       <span className="capitalize font-semibold text-sm text-slate-900">
                         {diff.difficulty}
@@ -663,7 +663,7 @@ function ProgressPage() {
                       </span>
                     </div>
                     <div className="mt-3 flex items-baseline gap-2">
-                      <span className="text-2xl font-bold text-slate-900">
+                      <span className="font-mono tabular-nums text-2xl font-bold text-slate-900">
                         {diff.average_score !== null ? formatPercent(diff.average_score) : "--"}
                       </span>
                       <span className="text-xs text-slate-400">avg score</span>
@@ -671,11 +671,11 @@ function ProgressPage() {
                     <div className="mt-3 space-y-1 text-xs text-slate-500">
                       <div className="flex justify-between">
                         <span>Distinct Questions:</span>
-                        <span className="font-medium text-slate-700">{diff.distinct_attempted_questions}</span>
+                        <span className="font-mono tabular-nums font-medium text-slate-700">{diff.distinct_attempted_questions}</span>
                       </div>
                       <div className="flex justify-between">
                         <span>Total Attempts:</span>
-                        <span className="font-medium text-slate-700">{diff.total_attempts}</span>
+                        <span className="font-mono tabular-nums font-medium text-slate-700">{diff.total_attempts}</span>
                       </div>
                     </div>
                   </div>
@@ -686,10 +686,10 @@ function ProgressPage() {
         ) : null}
 
         {/* Adaptive Recommendations (Canonical Revision Setup Handoff) */}
-        <section aria-label="Adaptive Recommendations" className="rounded-xl border border-slate-200 bg-surface p-5 shadow-2xs space-y-4">
+        <section aria-label="Adaptive Recommendations" className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">Adaptive Practice Recommendations</h2>
+              <h2 className="lf-display text-base font-semibold text-slate-900">Adaptive Practice Recommendations</h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 Deterministic suggestions strictly following M5 priority: Spaced Reviews → Weak Topics → Unrevised Documents.
               </p>
@@ -782,8 +782,12 @@ function ProgressPage() {
 
                       {/* Provenance & details */}
                       <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                        <span className="font-medium text-slate-700 truncate max-w-[220px]" title={rec.document_title}>
-                          📄 {rec.document_title}
+                        <span className="inline-flex items-center gap-1 font-medium text-slate-700 truncate max-w-[220px]" title={rec.document_title}>
+                          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 2.5h4.75L12.5 5.75v7.75a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 2.5V6h3.5" />
+                          </svg>
+                          <span className="truncate">{rec.document_title}</span>
                         </span>
                         {rec.topic_focus && (
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">
@@ -826,9 +830,9 @@ function ProgressPage() {
         </section>
 
         {/* Weak Topics Spotlight */}
-        <section aria-label="Weak Topics" className="rounded-xl border border-slate-200 bg-surface p-5 shadow-2xs space-y-4">
+        <section aria-label="Weak Topics" className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs space-y-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Weak-Topic Detection</h2>
+            <h2 className="lf-display text-base font-semibold text-slate-900">Weak-Topic Detection</h2>
             <p className="mt-0.5 text-xs text-slate-500">
               Prioritized by struggle index and error ratio to help focus study on high-need areas.
             </p>
@@ -876,10 +880,10 @@ function ProgressPage() {
                         <td className="py-3 text-slate-600 truncate max-w-[200px]" title={wt.document_title}>
                           {wt.document_title}
                         </td>
-                        <td className="py-3 font-semibold text-amber-700">
+                        <td className="py-3 font-mono tabular-nums font-semibold text-amber-700">
                           {formatStruggleIndex(wt.struggle_index)}
                         </td>
-                        <td className="py-3 text-slate-600">
+                        <td className="py-3 font-mono tabular-nums text-slate-600">
                           {formatPercent(wt.incorrect_ratio)} ({wt.incorrect_questions_count}/{wt.distinct_attempted_questions})
                         </td>
                         <td className="py-3">
@@ -915,9 +919,9 @@ function ProgressPage() {
         </section>
 
         {/* Spaced Repetition Schedules */}
-        <section aria-label="Spaced Repetition" className="rounded-xl border border-slate-200 bg-surface p-5 shadow-2xs space-y-4">
+        <section aria-label="Spaced Repetition" className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs space-y-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Spaced Repetition Schedule</h2>
+            <h2 className="lf-display text-base font-semibold text-slate-900">Spaced Repetition Schedule</h2>
             <p className="mt-0.5 text-xs text-slate-500">
               Document-level review intervals based on revision performance streaks.
             </p>
@@ -965,9 +969,9 @@ function ProgressPage() {
                         <td className="py-3 font-medium text-slate-900 truncate max-w-[220px]" title={sch.document_title}>
                           {sch.document_title}
                         </td>
-                        <td className="py-3 text-slate-700 font-semibold">{sch.current_streak}</td>
-                        <td className="py-3 text-slate-600">{formatIntervalDays(sch.interval_days)}</td>
-                        <td className="py-3 text-slate-700">{formatScore(sch.latest_review_score)}</td>
+                        <td className="py-3 font-mono tabular-nums text-slate-700 font-semibold">{sch.current_streak}</td>
+                        <td className="py-3 font-mono tabular-nums text-slate-600">{formatIntervalDays(sch.interval_days)}</td>
+                        <td className="py-3 font-mono tabular-nums text-slate-700">{formatScore(sch.latest_review_score)}</td>
                         <td className="py-3 text-slate-600">{formatUtcDate(sch.next_review_due)}</td>
                         <td className="py-3">
                           <span
@@ -1004,9 +1008,9 @@ function ProgressPage() {
         </section>
 
         {/* Topic Mastery Explorer */}
-        <section aria-label="Topic Mastery" className="rounded-xl border border-slate-200 bg-surface p-5 shadow-2xs space-y-4">
+        <section aria-label="Topic Mastery" className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs space-y-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Topic Mastery Explorer</h2>
+            <h2 className="lf-display text-base font-semibold text-slate-900">Topic Mastery Explorer</h2>
             <p className="mt-0.5 text-xs text-slate-500">
               Comprehensive topic breakdown preserving composite document provenance.
             </p>
@@ -1055,7 +1059,7 @@ function ProgressPage() {
                           {t.document_title}
                           {t.is_archived && <span className="ml-1 text-[10px] text-amber-600">(archived)</span>}
                         </td>
-                        <td className="py-3 font-semibold text-slate-900">
+                        <td className="py-3 font-mono tabular-nums font-semibold text-slate-900">
                           {t.is_assessed ? formatPercent(t.mastery_score) : "--"}
                         </td>
                         <td className="py-3">
@@ -1063,7 +1067,7 @@ function ProgressPage() {
                             {tierInfo.label}
                           </span>
                         </td>
-                        <td className="py-3 text-slate-600">{t.distinct_attempted_questions}</td>
+                        <td className="py-3 font-mono tabular-nums text-slate-600">{t.distinct_attempted_questions}</td>
                         <td className="py-3 text-[11px] text-slate-400">
                           {t.is_assessed ? "Assessed" : `${t.questions_needed} more needed`}
                         </td>

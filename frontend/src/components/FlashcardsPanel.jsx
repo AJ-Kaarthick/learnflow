@@ -78,9 +78,9 @@ function FlashcardsPanel({ documentId, initialFlashcards = [], onGenerated }) {
   const isLoading = status === "loading";
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-surface p-5 shadow-sm">
+    <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold tracking-tight text-slate-900">Flashcards</h2>
+        <h2 className="lf-display text-base font-semibold tracking-tight text-slate-900">Flashcards</h2>
         <div className="flex flex-wrap items-center gap-2">
           {flashcards.length > 0 && (
             <>
@@ -129,7 +129,11 @@ function FlashcardsPanel({ documentId, initialFlashcards = [], onGenerated }) {
                 type="button"
                 onClick={() => toggleFlip(card.id)}
                 disabled={isLoading}
-                className="text-left rounded-lg border border-slate-200 p-3 transition-colors hover:border-accent-300 hover:bg-accent-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-40"
+                className={`text-left rounded-xl border p-3.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-40 ${
+                  isFlipped
+                    ? "border-accent-400/80 bg-accent-50/70"
+                    : "border-slate-200/80 bg-surface-subtle/40 hover:border-accent-300 hover:bg-accent-50/40"
+                }`}
               >
                 <div className="flex items-center justify-between">
                   <p className="text-[10px] font-medium uppercase tracking-wide text-accent-700">

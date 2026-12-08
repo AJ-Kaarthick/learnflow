@@ -67,7 +67,7 @@ function PasswordField({ id, label, value, onChange, autoComplete, visible, onTo
           autoComplete={autoComplete}
           value={value}
           onChange={onChange}
-          className="w-full min-w-0 rounded-md border border-slate-300 bg-surface px-3 py-1.5 pr-9 text-sm text-slate-900 caret-accent-600 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset"
+          className="w-full min-w-0 rounded-lg border border-slate-300 bg-surface px-3 py-1.5 pr-9 text-sm text-slate-900 caret-accent-600 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset"
         />
         {/* type="button" is load-bearing here: inside a <form>, a
             button with no explicit type defaults to type="submit",
@@ -209,7 +209,7 @@ function AuthPanel({ onClose, initialMode = "signin", introMessage = null }) {
             autoComplete="email"
             value={email}
             onChange={handleEmailChange}
-            className="w-full min-w-0 rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-sm text-slate-900 caret-accent-600 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset"
+            className="w-full min-w-0 rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm text-slate-900 caret-accent-600 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset"
           />
         </div>
 
@@ -241,7 +241,7 @@ function AuthPanel({ onClose, initialMode = "signin", introMessage = null }) {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-accent-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset disabled:opacity-40"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset disabled:opacity-40"
         >
           {submitting ? "Please wait..." : mode === "signup" ? "Create account" : "Sign in"}
         </button>

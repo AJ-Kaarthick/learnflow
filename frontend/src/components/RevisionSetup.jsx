@@ -86,7 +86,7 @@ function RevisionSetup({
             Revision 2.0
           </span>
         </div>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+        <h1 className="lf-display mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
           Start a Revision Session
         </h1>
         <p className="mt-1 text-sm text-slate-500">
@@ -150,10 +150,10 @@ function RevisionSetup({
 
       <form onSubmit={handleSubmit} className="space-y-8">
         {/* Document Selection Section */}
-        <div className="rounded-xl border border-slate-200 bg-surface p-5 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="lf-display text-base font-semibold text-slate-900">
                 Study Documents
                 <span className="ml-2 font-normal text-slate-500">
                   ({selectedDocuments.length} of {MAX_REVISION_DOCUMENTS} selected)
@@ -234,8 +234,8 @@ function RevisionSetup({
         </div>
 
         {/* Configuration Controls */}
-        <div className="rounded-xl border border-slate-200 bg-surface p-5 shadow-xs space-y-6">
-          <h2 className="text-sm font-semibold text-slate-900">Session Configuration</h2>
+        <div className="rounded-2xl border border-slate-200/80 bg-surface p-5 shadow-xs space-y-6">
+          <h2 className="lf-display text-base font-semibold text-slate-900">Session Configuration</h2>
 
           {/* Session Title (Optional) */}
           <div>
@@ -367,7 +367,7 @@ function RevisionSetup({
                 }
                 className="h-2 w-48 cursor-pointer rounded-lg bg-slate-200 accent-accent-600"
               />
-              <span className="inline-flex h-8 w-12 items-center justify-center rounded-md border border-slate-300 bg-surface text-sm font-semibold text-slate-900">
+              <span className="inline-flex h-8 w-12 items-center justify-center rounded-lg border border-slate-300 bg-surface font-mono tabular-nums text-sm font-semibold text-slate-900">
                 {setupState.questionCount}
               </span>
             </div>
