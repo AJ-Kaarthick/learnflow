@@ -36,7 +36,7 @@ LearnFlow is an AI-powered study workspace that transforms PDF, DOCX, PPTX, and 
 - Multi-document Study workspace (1–10 documents with readiness handling)
 - Learn Mode with AI-generated curriculum outlines and RAG-grounded topic deep-dives
 - Contextual learning controls (Explain, Simplify, Deep Dive, Example; Overview, Standard, In-depth)
-- Visualize Mode with interactive concept network knowledge graphs and source citations
+- Unified click-to-expand Concept Map tab in Study (consolidating Visualize and Mind Map) with synchronized source citations
 - Revision Experience 2.0 with persistent multi-document sessions, deterministic MCQ scoring, and AI open-ended evaluation
 - Question != Attempt separation supporting immutable learner response tracking
 - Revision session history, in-progress resume, and results review with source document provenance
@@ -65,7 +65,7 @@ LearnFlow currently supports:
 - 🤖 Generate AI-powered summaries
 - 🧠 Generate AI-powered flashcards
 - 📝 Generate AI-powered quizzes
-- 🗺️ Generate AI-powered mind maps
+- 🗺️ Unified click-to-expand Concept Map tab in Study with interactive branch expansion and Content Inspector
 - 📚 Persistent Document Library
 - 🔍 Search uploaded documents
 - ↕️ Sort documents by name, upload date, or recently opened
@@ -97,6 +97,7 @@ LearnFlow currently supports:
 - 📂 Automatic workspace restoration after refresh
 - 🆕 New Conversation for independent chat sessions
 - 📑 Persistent study tab selection
+- 🤖 Side-mounted Flow Copilot drawer (`Ctrl/Cmd + J`) with Study document sync and `#/chat` handoff
 - 🎨 Theme customization (Light / Dark / System)
 - 🌈 Multiple accent color themes
 - ⚙️ Workspace personalization
