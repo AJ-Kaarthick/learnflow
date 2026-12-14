@@ -9,7 +9,11 @@ const CATEGORY_ACCENT_BARS = [
   "var(--color-rose-600)",
 ];
 
-const COLLAPSE_DURATION_MS = 220;
+const ANIMATION_DURATION_MS = 450;
+
+function easeOutCubic(t) {
+  return 1 - (1 - t) ** 3;
+}
 
 function getCategoryAccentBar(category) {
   if (!category) return CATEGORY_ACCENT_BARS[0];
@@ -36,8 +40,8 @@ function shouldSkipAnimation() {
 /**
  * ExpandableMapCanvas — NotebookLM-style left-to-right expandable concept map viewport.
  * Supports wheel zoom, canvas drag-to-pan, auto-fit, cubic Bézier connectors,
- * theme-native HTML/SVG node cards, smooth collapse-into-parent transitions,
- * and on-demand progressive branch disclosure.
+ * theme-native HTML/SVG node cards, 450ms rAF emerge/retract branch animations,
+ * per-branch hide/restore controls, and on-demand progressive branch disclosure.
  */
 function ExpandableMapCanvas({
   visibleNodes = [],
@@ -46,136 +50,288 @@ function ExpandableMapCanvas({
   selectedNodeId = null,
   activePathIds = new Set(),
   fitTrigger = 0,
+  hiddenCount = 0,
   onSelectNode,
   onToggleExpand,
+  onHideBranch,
+  onRestoreChildren,
+  onRestoreAll,
 }) {
   const containerRef = useRef(null);
   const [transform, setTransform] = useState({ x: 24, y: 24, zoom: 1 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0 });
 
-  const prevSnapshotRef = useRef({ nodes: [], links: [] });
   const parentLookupRef = useRef(new Map());
-  const exitTimerRef = useRef(null);
-  const raf1Ref = useRef(null);
-  const raf2Ref = useRef(null);
-  const [exiting, setExiting] = useState({ nodes: [], links: [], active: false });
+  const renderedMapRef = useRef(new Map());
+  const prevLinksRef = useRef([]);
+  const prevRootSignatureRef = useRef(null);
+  const rafRef = useRef(null);
 
-  const clearExitTimers = useCallback(() => {
-    if (exitTimerRef.current !== null) {
-      window.clearTimeout(exitTimerRef.current);
-      exitTimerRef.current = null;
-    }
-    if (raf1Ref.current !== null) {
-      window.cancelAnimationFrame(raf1Ref.current);
-      raf1Ref.current = null;
-    }
-    if (raf2Ref.current !== null) {
-      window.cancelAnimationFrame(raf2Ref.current);
-      raf2Ref.current = null;
+  const [renderNodes, setRenderNodes] = useState(() =>
+    visibleNodes.map((n) => ({
+      ...n,
+      curX: n.x,
+      curY: n.y,
+      curScale: 1,
+      curOpacity: 1,
+      isExiting: false,
+    }))
+  );
+  const [renderLinks, setRenderLinks] = useState(() =>
+    visibleLinks.map((l) => ({ ...l, opacity: 1, isExiting: false }))
+  );
+
+  const cancelActiveAnimation = useCallback(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
     }
   }, []);
 
   useEffect(() => {
     return () => {
-      clearExitTimers();
+      cancelActiveAnimation();
     };
-  }, [clearExitTimers]);
+  }, [cancelActiveAnimation]);
 
-  // Detect collapsed nodes/links and animate them toward their nearest visible ancestor
+  // Smooth 450ms cubic ease-out requestAnimationFrame interpolation for expand/emerge
+  // and collapse/hide retract transitions (works reliably across Firefox & Chromium).
   useEffect(() => {
-    const prevNodes = prevSnapshotRef.current.nodes;
-    const prevLinks = prevSnapshotRef.current.links;
+    cancelActiveAnimation();
 
-    for (const link of prevLinks) {
-      parentLookupRef.current.set(link.targetId, link.sourceId);
-    }
     for (const link of visibleLinks) {
       parentLookupRef.current.set(link.targetId, link.sourceId);
     }
 
-    prevSnapshotRef.current = { nodes: visibleNodes, links: visibleLinks };
+    const currRoot = visibleNodes.find((n) => n.id === "__root__") || null;
+    const currRootSignature = currRoot
+      ? `${currRoot.label}::${currRoot.summary || ""}::${(currRoot.documentIds || []).join(",")}`
+      : null;
+    const isGraphSwap =
+      prevRootSignatureRef.current !== null &&
+      currRootSignature !== prevRootSignatureRef.current;
+    prevRootSignatureRef.current = currRootSignature;
 
-    const currNodeMap = new Map(visibleNodes.map((n) => [n.id, n]));
-    const currLinkSet = new Set(visibleLinks.map((l) => l.id));
+    const prevMap = renderedMapRef.current;
+    const targetNodeMap = new Map(visibleNodes.map((n) => [n.id, n]));
+    const visibleLinkIds = new Set(visibleLinks.map((l) => l.id));
 
-    const removedNodes = prevNodes.filter((n) => !currNodeMap.has(n.id));
-    const removedLinks = prevLinks.filter((l) => !currLinkSet.has(l.id));
+    const snapImmediately =
+      shouldSkipAnimation() ||
+      prevMap.size === 0 ||
+      isGraphSwap ||
+      visibleNodes.length === 0;
 
-    if (removedNodes.length === 0 && removedLinks.length === 0) {
-      setExiting((prev) => {
-        if (prev.nodes.length === 0 && prev.links.length === 0) return prev;
-        const remainingNodes = prev.nodes.filter((n) => !currNodeMap.has(n.id));
-        const remainingLinks = prev.links.filter((l) => !currLinkSet.has(l.id));
-        if (remainingNodes.length === 0 && remainingLinks.length === 0) {
-          clearExitTimers();
-          return { nodes: [], links: [], active: false };
-        }
-        return { ...prev, nodes: remainingNodes, links: remainingLinks };
-      });
+    if (snapImmediately) {
+      const snappedNodes = visibleNodes.map((n) => ({
+        ...n,
+        curX: n.x,
+        curY: n.y,
+        curScale: 1,
+        curOpacity: 1,
+        isExiting: false,
+      }));
+      renderedMapRef.current = new Map(snappedNodes.map((n) => [n.id, n]));
+      prevLinksRef.current = visibleLinks;
+      setRenderNodes(snappedNodes);
+      setRenderLinks(visibleLinks.map((l) => ({ ...l, opacity: 1, isExiting: false })));
       return;
     }
 
-    clearExitTimers();
-
-    if (shouldSkipAnimation() || removedNodes.length === 0 || !currNodeMap.has("__root__")) {
-      setExiting({ nodes: [], links: [], active: false });
-      return;
-    }
-
-    function findVisibleAncestor(nodeId) {
+    function findParentCurrentPosition(nodeId) {
       let cursor = parentLookupRef.current.get(nodeId);
       const seen = new Set([nodeId]);
       while (cursor && !seen.has(cursor)) {
         seen.add(cursor);
-        if (currNodeMap.has(cursor)) {
-          return currNodeMap.get(cursor);
+        if (prevMap.has(cursor)) {
+          const p = prevMap.get(cursor);
+          return { x: p.curX, y: p.curY };
+        }
+        if (targetNodeMap.has(cursor)) {
+          const t = targetNodeMap.get(cursor);
+          return { x: t.x, y: t.y };
         }
         cursor = parentLookupRef.current.get(cursor);
       }
       return null;
     }
 
-    const exitingNodes = [];
-    for (const exNode of removedNodes) {
-      const anchor = findVisibleAncestor(exNode.id);
-      if (!anchor) continue;
-      exitingNodes.push({
-        ...exNode,
-        anchorX: anchor.x,
-        anchorY: anchor.y,
-      });
+    function findNearestVisibleTargetAncestor(nodeId) {
+      let cursor = parentLookupRef.current.get(nodeId);
+      const seen = new Set([nodeId]);
+      while (cursor && !seen.has(cursor)) {
+        seen.add(cursor);
+        if (targetNodeMap.has(cursor)) {
+          return targetNodeMap.get(cursor);
+        }
+        cursor = parentLookupRef.current.get(cursor);
+      }
+      return targetNodeMap.get("__root__") || null;
     }
 
-    const exitingLinks = [];
-    for (const exLink of removedLinks) {
-      const anchor = currNodeMap.get(exLink.sourceId) || findVisibleAncestor(exLink.targetId);
-      if (!anchor) continue;
-      exitingLinks.push({
-        ...exLink,
-        anchorX: anchor.x,
-        anchorY: anchor.y,
-      });
+    const specs = [];
+    const specsById = new Map();
+    let hasMovement = false;
+
+    for (const node of visibleNodes) {
+      const prev = prevMap.get(node.id);
+      if (prev) {
+        const moved =
+          Math.abs(prev.curX - node.x) > 0.25 ||
+          Math.abs(prev.curY - node.y) > 0.25 ||
+          Math.abs(prev.curScale - 1) > 0.005 ||
+          Math.abs(prev.curOpacity - 1) > 0.005;
+        if (moved) hasMovement = true;
+        const spec = {
+          node,
+          startX: prev.curX,
+          startY: prev.curY,
+          startScale: prev.curScale,
+          startOpacity: prev.curOpacity,
+          targetX: node.x,
+          targetY: node.y,
+          targetScale: 1,
+          targetOpacity: 1,
+          isExiting: false,
+        };
+        specs.push(spec);
+        specsById.set(node.id, spec);
+      } else {
+        hasMovement = true;
+        const anchor = findParentCurrentPosition(node.id);
+        const spec = {
+          node,
+          startX: anchor ? anchor.x : node.x,
+          startY: anchor ? anchor.y : node.y,
+          startScale: 0.72,
+          startOpacity: 0,
+          targetX: node.x,
+          targetY: node.y,
+          targetScale: 1,
+          targetOpacity: 1,
+          isExiting: false,
+        };
+        specs.push(spec);
+        specsById.set(node.id, spec);
+      }
     }
 
-    if (exitingNodes.length === 0 && exitingLinks.length === 0) {
-      setExiting({ nodes: [], links: [], active: false });
+    for (const [prevId, prevNode] of prevMap.entries()) {
+      if (targetNodeMap.has(prevId) || prevNode.curOpacity <= 0.01) continue;
+      const anchor = findNearestVisibleTargetAncestor(prevId);
+      if (!anchor) continue;
+      hasMovement = true;
+      const spec = {
+        node: prevNode,
+        startX: prevNode.curX,
+        startY: prevNode.curY,
+        startScale: prevNode.curScale,
+        startOpacity: prevNode.curOpacity,
+        targetX: anchor.x,
+        targetY: anchor.y,
+        targetScale: 0.72,
+        targetOpacity: 0,
+        isExiting: true,
+      };
+      specs.push(spec);
+      specsById.set(prevId, spec);
+    }
+
+    const linkSpecs = [];
+    for (const link of visibleLinks) {
+      linkSpecs.push({ ...link, isExiting: false });
+    }
+    for (const prevLink of prevLinksRef.current) {
+      if (visibleLinkIds.has(prevLink.id)) continue;
+      if (specsById.has(prevLink.sourceId) && specsById.has(prevLink.targetId)) {
+        linkSpecs.push({ ...prevLink, isExiting: true });
+      }
+    }
+    prevLinksRef.current = visibleLinks;
+
+    if (!hasMovement) {
+      const steadyNodes = specs
+        .filter((s) => !s.isExiting)
+        .map((s) => ({
+          ...s.node,
+          curX: s.targetX,
+          curY: s.targetY,
+          curScale: 1,
+          curOpacity: 1,
+          isExiting: false,
+        }));
+      renderedMapRef.current = new Map(steadyNodes.map((n) => [n.id, n]));
+      setRenderNodes(steadyNodes);
+      setRenderLinks(visibleLinks.map((l) => ({ ...l, opacity: 1, isExiting: false })));
       return;
     }
 
-    setExiting({ nodes: exitingNodes, links: exitingLinks, active: false });
+    let startTime = null;
 
-    raf1Ref.current = window.requestAnimationFrame(() => {
-      raf2Ref.current = window.requestAnimationFrame(() => {
-        setExiting((prev) => ({ ...prev, active: true }));
-      });
-    });
+    const step = (timestamp) => {
+      if (startTime === null) {
+        startTime = timestamp;
+      }
+      const rawT = Math.min(1, (timestamp - startTime) / ANIMATION_DURATION_MS);
+      const ease = easeOutCubic(rawT);
+      const isDone = rawT >= 1;
 
-    exitTimerRef.current = window.setTimeout(() => {
-      setExiting({ nodes: [], links: [], active: false });
-      exitTimerRef.current = null;
-    }, COLLAPSE_DURATION_MS + 20);
-  }, [visibleNodes, visibleLinks, clearExitTimers]);
+      const frameNodes = [];
+      const frameMap = new Map();
+
+      for (const spec of specs) {
+        if (isDone && spec.isExiting) continue;
+        const curX = spec.startX + (spec.targetX - spec.startX) * ease;
+        const curY = spec.startY + (spec.targetY - spec.startY) * ease;
+        const curScale = spec.startScale + (spec.targetScale - spec.startScale) * ease;
+        const curOpacity = spec.startOpacity + (spec.targetOpacity - spec.startOpacity) * ease;
+
+        const entry = {
+          ...spec.node,
+          curX,
+          curY,
+          curScale,
+          curOpacity,
+          isExiting: spec.isExiting,
+        };
+        frameNodes.push(entry);
+        frameMap.set(entry.id, entry);
+      }
+
+      const frameLinks = [];
+      for (const link of linkSpecs) {
+        if (isDone && link.isExiting) continue;
+        const src = frameMap.get(link.sourceId);
+        const tgt = frameMap.get(link.targetId);
+        if (!src || !tgt) continue;
+        frameLinks.push({
+          ...link,
+          x1: src.curX + src.width,
+          y1: src.curY + src.height / 2,
+          x2: tgt.curX,
+          y2: tgt.curY + tgt.height / 2,
+          opacity: Math.min(src.curOpacity, tgt.curOpacity),
+        });
+      }
+
+      renderedMapRef.current = frameMap;
+      setRenderNodes(frameNodes);
+      setRenderLinks(frameLinks);
+
+      if (!isDone) {
+        rafRef.current = window.requestAnimationFrame(step);
+      } else {
+        rafRef.current = null;
+      }
+    };
+
+    rafRef.current = window.requestAnimationFrame(step);
+
+    return () => {
+      cancelActiveAnimation();
+    };
+  }, [visibleNodes, visibleLinks, cancelActiveAnimation]);
 
   const fitToView = useCallback(() => {
     const el = containerRef.current;
@@ -281,10 +437,15 @@ function ExpandableMapCanvas({
     onToggleExpand?.(node.id);
   }
 
-  const visibleNodeIdSet = new Set(visibleNodes.map((n) => n.id));
-  const visibleLinkIdSet = new Set(visibleLinks.map((l) => l.id));
-  const exitingLinksToRender = exiting.links.filter((l) => !visibleLinkIdSet.has(l.id));
-  const exitingNodesToRender = exiting.nodes.filter((n) => !visibleNodeIdSet.has(n.id));
+  function handleRestoreChildrenClick(event, node) {
+    event.stopPropagation();
+    onRestoreChildren?.(node.id);
+  }
+
+  function handleHideBranchClick(event, node) {
+    event.stopPropagation();
+    onHideBranch?.(node.id);
+  }
 
   const canvasSvgWidth = Math.max((bounds?.maxX || 800) + 48, 1200);
   const canvasSvgHeight = Math.max((bounds?.maxY || 600) + 48, 900);
@@ -336,34 +497,18 @@ function ExpandableMapCanvas({
         />
 
         <g transform={`translate(${transform.x}, ${transform.y}) scale(${transform.zoom})`}>
-          {/* Smooth cubic Bézier connectors */}
+          {/* Smooth rAF-interpolated cubic Bézier connectors */}
           <g className="concept-links-layer">
-            {exitingLinksToRender.map((link) => {
-              const mx = (link.x1 + link.x2) / 2;
-              const pathD = `M ${link.x1} ${link.y1} C ${mx} ${link.y1}, ${mx} ${link.y2}, ${link.x2} ${link.y2}`;
-              return (
-                <path
-                  key={`exit-${link.id}`}
-                  d={pathD}
-                  fill="none"
-                  stroke="var(--color-slate-300)"
-                  strokeWidth={1.6}
-                  style={{
-                    opacity: exiting.active ? 0 : 0.72,
-                    transition: `opacity ${COLLAPSE_DURATION_MS - 30}ms ease-out`,
-                    pointerEvents: "none",
-                  }}
-                />
-              );
-            })}
-
-            {visibleLinks.map((link) => {
+            {renderLinks.map((link) => {
               const mx = (link.x1 + link.x2) / 2;
               const pathD = `M ${link.x1} ${link.y1} C ${mx} ${link.y1}, ${mx} ${link.y2}, ${link.x2} ${link.y2}`;
               const isHighlighted =
-                selectedNodeId === link.targetId ||
-                selectedNodeId === link.sourceId ||
-                (activePathIds?.has(link.sourceId) && activePathIds?.has(link.targetId));
+                !link.isExiting &&
+                (selectedNodeId === link.targetId ||
+                  selectedNodeId === link.sourceId ||
+                  (activePathIds?.has(link.sourceId) && activePathIds?.has(link.targetId)));
+              const baseOpacity = isHighlighted ? 0.95 : 0.78;
+              const linkOpacity = Math.max(0, Math.min(1, (link.opacity ?? 1) * baseOpacity));
 
               return (
                 <path
@@ -372,8 +517,8 @@ function ExpandableMapCanvas({
                   fill="none"
                   stroke={isHighlighted ? "var(--color-accent-500)" : "var(--color-slate-300)"}
                   strokeWidth={isHighlighted ? 2.4 : 1.6}
-                  strokeOpacity={isHighlighted ? 0.95 : 0.78}
-                  className="transition-colors duration-150"
+                  strokeOpacity={linkOpacity}
+                  style={{ pointerEvents: link.isExiting ? "none" : undefined }}
                 />
               );
             })}
@@ -381,65 +526,19 @@ function ExpandableMapCanvas({
 
           {/* Interactive theme-native node pills */}
           <g className="concept-nodes-layer">
-            {/* Collapsing nodes smoothly glide back into their parent anchor */}
-            {exitingNodesToRender.map((exNode) => {
-              const dx = exiting.active ? exNode.anchorX - exNode.x : 0;
-              const dy = exiting.active ? exNode.anchorY - exNode.y : 0;
-              const isCategory = exNode.kind === "category";
-              const categoryBar = isCategory ? getCategoryAccentBar(exNode.category) : null;
-
-              return (
-                <g
-                  key={`exit-${exNode.id}`}
-                  style={{
-                    transform: `translate(${dx}px, ${dy}px)`,
-                    opacity: exiting.active ? 0 : 1,
-                    transition: `transform ${COLLAPSE_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${COLLAPSE_DURATION_MS - 30}ms ease-out`,
-                    pointerEvents: "none",
-                  }}
-                >
-                  <foreignObject
-                    x={exNode.x - 4}
-                    y={exNode.y - 4}
-                    width={exNode.width + 8}
-                    height={exNode.height + 8}
-                    style={{ overflow: "visible" }}
-                  >
-                    <div className="h-full w-full p-1">
-                      <div
-                        className="flex h-full w-full items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-surface px-3 text-left text-slate-900 shadow-xs transition-transform duration-200"
-                        style={{
-                          transform: exiting.active ? "scale(0.84)" : "scale(1)",
-                        }}
-                      >
-                        {isCategory && (
-                          <span
-                            aria-hidden="true"
-                            className="h-6 w-1 shrink-0 rounded-full"
-                            style={{ backgroundColor: categoryBar }}
-                          />
-                        )}
-                        <span
-                          className={`line-clamp-2 text-xs leading-snug ${
-                            isCategory ? "font-semibold" : "font-medium"
-                          }`}
-                        >
-                          {exNode.label}
-                        </span>
-                      </div>
-                    </div>
-                  </foreignObject>
-                </g>
-              );
-            })}
-
-            {visibleNodes.map((node) => {
-              const isSelected = selectedNodeId === node.id;
-              const isOnActivePath = activePathIds?.has(node.id);
+            {renderNodes.map((node) => {
+              const isExiting = Boolean(node.isExiting);
+              const isSelected = !isExiting && selectedNodeId === node.id;
+              const isOnActivePath = !isExiting && activePathIds?.has(node.id);
               const isRoot = node.kind === "root";
               const isCategory = node.kind === "category";
               const isMultiDoc = Array.isArray(node.documentIds) && node.documentIds.length > 1;
               const categoryBar = isCategory ? getCategoryAccentBar(node.category) : null;
+              const curX = node.curX ?? node.x;
+              const curY = node.curY ?? node.y;
+              const curScale = node.curScale ?? 1;
+              const curOpacity = node.curOpacity ?? 1;
+              const hiddenChildCount = node.hiddenChildCount || 0;
 
               let cardClasses =
                 "border-slate-200/90 bg-surface text-slate-900 hover:border-accent-300 hover:bg-surface-elevated shadow-xs";
@@ -459,28 +558,41 @@ function ExpandableMapCanvas({
               return (
                 <foreignObject
                   key={node.id}
-                  x={node.x - 4}
-                  y={node.y - 4}
+                  x={curX - 4}
+                  y={curY - 4}
                   width={node.width + 8}
                   height={node.height + 8}
-                  style={{ overflow: "visible" }}
+                  style={{
+                    overflow: "visible",
+                    pointerEvents: isExiting ? "none" : undefined,
+                  }}
                 >
-                  <div className="h-full w-full p-1">
+                  <div
+                    className="h-full w-full p-1"
+                    style={{
+                      opacity: curOpacity,
+                      transform: `scale(${curScale})`,
+                      transformOrigin: "left center",
+                    }}
+                  >
                     <div
                       data-map-node="true"
                       role="button"
-                      tabIndex={0}
+                      tabIndex={isExiting ? -1 : 0}
                       aria-label={`${node.label}${node.hasChildren ? (node.isExpanded ? ", expanded" : `, collapsed, ${node.childCount} sub-items`) : ""}`}
                       aria-pressed={isSelected}
                       aria-expanded={node.hasChildren ? node.isExpanded : undefined}
-                      onClick={(event) => handleNodeClick(event, node)}
+                      onClick={(event) => {
+                        if (!isExiting) handleNodeClick(event, node);
+                      }}
                       onKeyDown={(event) => {
+                        if (isExiting) return;
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
                           handleNodeClick(event, node);
                         }
                       }}
-                      className={`group relative flex h-full w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${cardClasses}`}
+                      className={`group relative flex h-full w-full cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${cardClasses}`}
                     >
                       {/* Category left color accent stripe */}
                       {isCategory && (
@@ -518,11 +630,26 @@ function ExpandableMapCanvas({
                         )}
                       </div>
 
+                      {/* Hidden children restore pill */}
+                      {!isExiting && hiddenChildCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={(event) => handleRestoreChildrenClick(event, node)}
+                          onKeyDown={(event) => event.stopPropagation()}
+                          title="Restore hidden child branches"
+                          aria-label={`Restore ${hiddenChildCount} hidden branches under ${node.label}`}
+                          className="inline-flex shrink-0 items-center justify-center rounded-full border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                        >
+                          +{hiddenChildCount} hidden
+                        </button>
+                      )}
+
                       {/* Expand / collapse pill */}
                       {node.hasChildren && (
                         <button
                           type="button"
                           onClick={(event) => handleToggleBadgeClick(event, node)}
+                          onKeyDown={(event) => event.stopPropagation()}
                           aria-label={
                             node.isExpanded
                               ? `Collapse ${node.label}`
@@ -535,6 +662,26 @@ function ExpandableMapCanvas({
                           }`}
                         >
                           {node.isExpanded ? "−" : `+ ${node.childCount}`}
+                        </button>
+                      )}
+
+                      {/* Non-root hide branch button */}
+                      {!isExiting && !isRoot && (
+                        <button
+                          type="button"
+                          onClick={(event) => handleHideBranchClick(event, node)}
+                          onKeyDown={(event) => event.stopPropagation()}
+                          title="Hide this branch"
+                          aria-label={`Hide branch ${node.label}`}
+                          className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-slate-400 transition-opacity hover:bg-slate-200/70 hover:text-slate-700 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 ${
+                            isSelected
+                              ? "opacity-100"
+                              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                          }`}
+                        >
+                          <svg viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3" aria-hidden="true">
+                            <path d="M5.28 4.22a.75.75 0 0 0-1.06 1.06L6.94 8l-2.72 2.72a.75.75 0 1 0 1.06 1.06L8 9.06l2.72 2.72a.75.75 0 1 0 1.06-1.06L9.06 8l2.72-2.72a.75.75 0 0 0-1.06-1.06L8 6.94 5.28 4.22Z" />
+                          </svg>
                         </button>
                       )}
                     </div>
@@ -556,8 +703,21 @@ function ExpandableMapCanvas({
         </g>
       </svg>
 
-      {/* Top-right floating zoom controls */}
+      {/* Top-right floating zoom & branch-restore controls */}
       <div className="absolute right-3 top-3 flex items-center gap-1 rounded-xl border border-slate-200/80 bg-surface/95 p-1 shadow-sm backdrop-blur-xs">
+        {hiddenCount > 0 && onRestoreAll && (
+          <>
+            <button
+              type="button"
+              onClick={onRestoreAll}
+              title="Restore all hidden branches"
+              className="rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+            >
+              Show all ({hiddenCount} hidden)
+            </button>
+            <span className="h-4 w-px bg-slate-200" aria-hidden="true" />
+          </>
+        )}
         <button
           type="button"
           onClick={handleZoomIn}

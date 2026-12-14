@@ -4,13 +4,16 @@ import {
   buildExpandableConceptTree,
   computeExpandableTreeLayout,
   computeGraphLayout,
+  countHiddenDirectChildren,
   expandableTreeToMarkdown,
   filterGraphByCategory,
   getAncestorIds,
   getCitationsForNode,
   getConnectedEdgesAndNeighbors,
   getGraphCategories,
+  hideBranchNode,
   isGraphStale,
+  restoreHiddenChildren,
 } from "./visualizeState.js";
 
 test("computeGraphLayout handles empty and single node cases", () => {
@@ -344,4 +347,59 @@ test("computeExpandableTreeLayout anchors root and sibling coordinates across ex
   const collapsedBeta = collapsed.visibleNodes.find((n) => n.id === "cat::Beta");
   assert.equal(collapsedBeta.x, expandedBeta.x);
   assert.equal(collapsedBeta.y, expandedBeta.y);
+});
+
+test("hideBranchNode prevents hiding root and anchors remaining siblings in computeExpandableTreeLayout", () => {
+  const graph = {
+    title: "Branch Hiding",
+    nodes: [
+      { id: "a1", label: "Alpha 1", category: "Alpha", importance: 2.2 },
+      { id: "a2", label: "Alpha 2", category: "Alpha", importance: 1.5 },
+      { id: "a3", label: "Alpha 3", category: "Alpha", importance: 1.2 },
+      { id: "b1", label: "Beta 1", category: "Beta", importance: 2.0 },
+    ],
+    edges: [
+      { id: "e1", source: "a1", target: "a2" },
+      { id: "e2", source: "a1", target: "a3" },
+    ],
+  };
+
+  const tree = buildExpandableConceptTree(graph);
+  const allExpanded = new Set(tree.nodeById.keys());
+  const baseline = computeExpandableTreeLayout(tree.root, allExpanded);
+
+  // Attempting to hide "__root__" is a no-op
+  const afterRootAttempt = hideBranchNode(new Set(), "__root__");
+  assert.equal(afterRootAttempt.has("__root__"), false);
+  assert.equal(afterRootAttempt.size, 0);
+
+  // Hide cat::Alpha -> removes cat::Alpha and its descendants while keeping __root__ and cat::Beta anchored
+  const hidden = hideBranchNode(afterRootAttempt, "cat::Alpha");
+  assert.equal(countHiddenDirectChildren(tree.root, hidden, "__root__"), 1);
+
+  const afterHide = computeExpandableTreeLayout(tree.root, allExpanded, {
+    hiddenIds: hidden,
+  });
+
+  const visibleIds = new Set(afterHide.visibleNodes.map((n) => n.id));
+  assert.equal(visibleIds.has("__root__"), true);
+  assert.equal(visibleIds.has("cat::Beta"), true);
+  assert.equal(visibleIds.has("b1"), true);
+  assert.equal(visibleIds.has("cat::Alpha"), false);
+  assert.equal(visibleIds.has("a1"), false);
+  assert.equal(visibleIds.has("a2"), false);
+
+  // Root and remaining siblings retain identical coordinates
+  const baseBeta = baseline.visibleNodes.find((n) => n.id === "cat::Beta");
+  const hideBeta = afterHide.visibleNodes.find((n) => n.id === "cat::Beta");
+  assert.equal(hideBeta.x, baseBeta.x);
+  assert.equal(hideBeta.y, baseBeta.y);
+
+  const rootAfterHide = afterHide.visibleNodes.find((n) => n.id === "__root__");
+  assert.equal(rootAfterHide.hiddenChildCount, 1);
+
+  // Restoring under "__root__" un-hides cat::Alpha cleanly
+  const restored = restoreHiddenChildren(hidden, tree.root, "__root__");
+  assert.equal(restored.size, 0);
+  assert.equal(countHiddenDirectChildren(tree.root, restored, "__root__"), 0);
 });

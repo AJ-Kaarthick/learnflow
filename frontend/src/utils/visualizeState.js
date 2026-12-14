@@ -424,6 +424,88 @@ export function getAncestorIds(nodeId, parentById) {
 }
 
 /**
+ * Returns a new Set with `nodeId` marked hidden. Root ("__root__") cannot be hidden.
+ */
+export function hideBranchNode(hiddenIds, nodeId) {
+  const next =
+    hiddenIds instanceof Set
+      ? new Set(hiddenIds)
+      : new Set(Array.isArray(hiddenIds) ? hiddenIds : []);
+  if (!nodeId || nodeId === "__root__") {
+    return next;
+  }
+  next.add(nodeId);
+  return next;
+}
+
+function findTreeNodeById(node, targetId) {
+  if (!node || !targetId) return null;
+  if (node.id === targetId) return node;
+  for (const child of node.children || []) {
+    const found = findTreeNodeById(child, targetId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Returns a new Set with any hidden direct child (and hidden descendants of restored
+ * direct children) under `parentId` restored so hidden sibling branches reappear cleanly.
+ */
+export function restoreHiddenChildren(hiddenIds, root, parentId) {
+  const next =
+    hiddenIds instanceof Set
+      ? new Set(hiddenIds)
+      : new Set(Array.isArray(hiddenIds) ? hiddenIds : []);
+  if (!root || !parentId || next.size === 0) {
+    return next;
+  }
+
+  const parentNode = findTreeNodeById(root, parentId);
+  if (!parentNode || !Array.isArray(parentNode.children)) {
+    return next;
+  }
+
+  function unhideSubtree(node) {
+    next.delete(node.id);
+    for (const descendant of node.children || []) {
+      unhideSubtree(descendant);
+    }
+  }
+
+  for (const child of parentNode.children) {
+    if (next.has(child.id)) {
+      unhideSubtree(child);
+    }
+  }
+
+  return next;
+}
+
+/**
+ * Counts how many direct children of `nodeId` are currently hidden.
+ */
+export function countHiddenDirectChildren(root, hiddenIds, nodeId) {
+  if (!root || !nodeId) return 0;
+  const hiddenSet =
+    hiddenIds instanceof Set
+      ? hiddenIds
+      : new Set(Array.isArray(hiddenIds) ? hiddenIds : []);
+  if (hiddenSet.size === 0) return 0;
+
+  const parentNode = findTreeNodeById(root, nodeId);
+  if (!parentNode || !Array.isArray(parentNode.children)) return 0;
+
+  let count = 0;
+  for (const child of parentNode.children) {
+    if (hiddenSet.has(child.id)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
  * Computes a deterministic left-to-right tidy tree layout for visible (expanded) nodes.
  * Guarantees zero bounding-box overlap between any pair of visible nodes.
  */
@@ -434,6 +516,7 @@ export function computeExpandableTreeLayout(root, expandedIds, options = {}) {
     horizontalGap = 90,
     verticalGap = 18,
     padding = 48,
+    hiddenIds = new Set(),
   } = options;
 
   if (!root) {
@@ -446,18 +529,25 @@ export function computeExpandableTreeLayout(root, expandedIds, options = {}) {
 
   const expandedSet =
     expandedIds instanceof Set ? expandedIds : new Set(Array.isArray(expandedIds) ? expandedIds : []);
+  const hiddenSet =
+    hiddenIds instanceof Set ? hiddenIds : new Set(Array.isArray(hiddenIds) ? hiddenIds : []);
 
   function buildFullMirror(node, depth) {
     const rawChildren = Array.isArray(node.children) ? node.children : [];
-    const hasChildren = rawChildren.length > 0;
-    const isExpanded = hasChildren && expandedSet.has(node.id);
     const fullChildren = rawChildren.map((child) => buildFullMirror(child, depth + 1));
+    const visibleDirectCount = fullChildren.filter(
+      (child) => !hiddenSet.has(child.source.id)
+    ).length;
+    const hiddenChildCount = fullChildren.length - visibleDirectCount;
+    const hasChildren = visibleDirectCount > 0;
+    const isExpanded = hasChildren && expandedSet.has(node.id);
 
     return {
       source: node,
       depth,
       hasChildren,
-      childCount: rawChildren.length,
+      childCount: visibleDirectCount,
+      hiddenChildCount,
       isExpanded,
       fullChildren,
       x: 0,
@@ -468,8 +558,8 @@ export function computeExpandableTreeLayout(root, expandedIds, options = {}) {
   const fullRoot = buildFullMirror(root, 0);
   let nextLeafY = padding;
 
-  // Assign coordinates across the complete tree so expanding or collapsing any
-  // branch preserves fixed (x, y) anchor coordinates for root and all visible peers.
+  // Assign coordinates across the complete tree so expanding, collapsing, or hiding
+  // any branch preserves fixed (x, y) anchor coordinates for root and all visible peers.
   function assignCoordinates(mNode) {
     mNode.x = padding + mNode.depth * (nodeWidth + horizontalGap);
 
@@ -490,6 +580,10 @@ export function computeExpandableTreeLayout(root, expandedIds, options = {}) {
   const visibleLinks = [];
 
   function collectVisible(mNode) {
+    if (mNode.source.id !== "__root__" && hiddenSet.has(mNode.source.id)) {
+      return;
+    }
+
     visibleNodes.push({
       ...mNode.source,
       x: Math.round(mNode.x * 10) / 10,
@@ -499,6 +593,7 @@ export function computeExpandableTreeLayout(root, expandedIds, options = {}) {
       depth: mNode.depth,
       hasChildren: mNode.hasChildren,
       childCount: mNode.childCount,
+      hiddenChildCount: mNode.hiddenChildCount,
       isExpanded: mNode.isExpanded,
     });
 
@@ -507,6 +602,9 @@ export function computeExpandableTreeLayout(root, expandedIds, options = {}) {
     }
 
     for (const child of mNode.fullChildren) {
+      if (hiddenSet.has(child.source.id)) {
+        continue;
+      }
       visibleLinks.push({
         id: `${mNode.source.id}->${child.source.id}`,
         sourceId: mNode.source.id,

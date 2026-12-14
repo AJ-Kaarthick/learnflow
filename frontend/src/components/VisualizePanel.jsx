@@ -14,7 +14,9 @@ import {
   getAncestorIds,
   getConnectedEdgesAndNeighbors,
   getGraphCategories,
+  hideBranchNode,
   isGraphStale,
+  restoreHiddenChildren,
 } from "../utils/visualizeState.js";
 
 const VISUALIZE_DEPTHS = [
@@ -32,6 +34,7 @@ function VisualizePanel({
   const [activeDepth, setActiveDepth] = useState(session.depth || "standard");
   const [activeCategory, setActiveCategory] = useState("all");
   const [expandedIds, setExpandedIds] = useState(() => new Set(["__root__"]));
+  const [hiddenIds, setHiddenIds] = useState(() => new Set());
   const [selectedNodeId, setSelectedNodeId] = useState("__root__");
   const [fitTrigger, setFitTrigger] = useState(0);
   const [exportState, setExportState] = useState("idle"); // idle | exported
@@ -129,7 +132,12 @@ function VisualizePanel({
     };
   }, []);
 
-  // Compute deterministic horizontal tidy layout for currently expanded branches
+  // Reset hidden branches whenever the underlying loaded graph changes
+  useEffect(() => {
+    setHiddenIds(new Set());
+  }, [graph]);
+
+  // Compute deterministic horizontal tidy layout for currently expanded & visible branches
   const { visibleNodes, visibleLinks, bounds } = useMemo(() => {
     if (!treeData?.root) {
       return {
@@ -138,8 +146,8 @@ function VisualizePanel({
         bounds: { width: 800, height: 600, minX: 0, minY: 0, maxX: 0, maxY: 0 },
       };
     }
-    return computeExpandableTreeLayout(treeData.root, expandedIds);
-  }, [treeData, expandedIds]);
+    return computeExpandableTreeLayout(treeData.root, expandedIds, { hiddenIds });
+  }, [treeData, expandedIds, hiddenIds]);
 
   // Active ancestor path for link/node emphasis on the canvas
   const activePathIds = useMemo(() => {
@@ -187,6 +195,7 @@ function VisualizePanel({
         });
         setActiveCategory("all");
         setExpandedIds(new Set(["__root__"]));
+        setHiddenIds(new Set());
         setSelectedNodeId("__root__");
         setFitTrigger((prev) => prev + 1);
         setError(null);
@@ -221,6 +230,7 @@ function VisualizePanel({
 
       setActiveCategory("all");
       setExpandedIds(new Set(["__root__"]));
+      setHiddenIds(new Set());
       setSelectedNodeId("__root__");
       setFitTrigger((prev) => prev + 1);
     } catch (err) {
@@ -261,6 +271,34 @@ function VisualizePanel({
     setFitTrigger((prev) => prev + 1);
   }
 
+  function handleHideBranch(nodeId) {
+    if (!nodeId || nodeId === "__root__") return;
+    if (selectedNodeId) {
+      const selectedAncestors = treeData?.parentById
+        ? getAncestorIds(selectedNodeId, treeData.parentById)
+        : [];
+      if (selectedNodeId === nodeId || selectedAncestors.includes(nodeId)) {
+        const parentId = treeData?.parentById?.get(nodeId) || "__root__";
+        setSelectedNodeId(parentId);
+      }
+    }
+    setHiddenIds((prev) => hideBranchNode(prev, nodeId));
+  }
+
+  function handleRestoreChildren(parentId) {
+    if (!parentId || !treeData?.root) return;
+    setHiddenIds((prev) => restoreHiddenChildren(prev, treeData.root, parentId));
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      next.add(parentId);
+      return next;
+    });
+  }
+
+  function handleRestoreAllHidden() {
+    setHiddenIds(new Set());
+  }
+
   function handleExportMarkdown() {
     if (!treeData?.root) return;
     downloadTextFile("concept-map.md", expandableTreeToMarkdown(treeData.root));
@@ -285,6 +323,15 @@ function VisualizePanel({
     }
 
     const ancestors = getAncestorIds(targetId, treeData.parentById);
+    setHiddenIds((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Set(prev);
+      next.delete(targetId);
+      for (const ancId of ancestors) {
+        next.delete(ancId);
+      }
+      return next;
+    });
     setExpandedIds((prev) => {
       const next = new Set(prev);
       for (const ancId of ancestors) {
@@ -544,8 +591,12 @@ function VisualizePanel({
                 selectedNodeId={selectedNodeId}
                 activePathIds={activePathIds}
                 fitTrigger={fitTrigger}
+                hiddenCount={hiddenIds.size}
                 onSelectNode={(node) => setSelectedNodeId(node ? node.id : null)}
                 onToggleExpand={handleToggleExpand}
+                onHideBranch={handleHideBranch}
+                onRestoreChildren={handleRestoreChildren}
+                onRestoreAll={handleRestoreAllHidden}
               />
             </div>
 
