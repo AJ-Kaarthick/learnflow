@@ -65,7 +65,8 @@ LearnFlow currently supports:
 - 🤖 Generate AI-powered summaries
 - 🧠 Generate AI-powered flashcards
 - 📝 Generate AI-powered quizzes
-- 🗺️ Unified click-to-expand Concept Map tab in Study with interactive branch expansion and Content Inspector
+- 🗺️ Unified click-to-expand Concept Map tab in Study with smooth branch animations, per-branch hide/restore, and synchronized Content Inspector
+- 💾 Persistent SQLite caching (Alembic-migrated) for Concept Maps and Learn outlines/topics with instant load on reopen and explicit regeneration
 - 📚 Persistent Document Library
 - 🔍 Search uploaded documents
 - ↕️ Sort documents by name, upload date, or recently opened
@@ -78,7 +79,7 @@ LearnFlow currently supports:
 - 📋 Copy summaries, flashcards, and quizzes
 - 💾 Download summaries, flashcards, quizzes, and mind maps as Markdown
 - 💾 Store generated learning content in SQLite and PostgreSQL
-- 🔄 Provider-swappable AI architecture
+- 🔄 Resilient multi-provider AI architecture with ordered Gemini fallback chain, bounded retries, 404 circuit-breaking, and optional OpenAI-compatible (`OpenRouter`) failover
 - 🧩 Semantic document indexing (RAG foundation)
 - 🧩 Automatic OCR processing for image-based documents
 - 🔎 Semantic search over indexed documents
@@ -97,7 +98,7 @@ LearnFlow currently supports:
 - 📂 Automatic workspace restoration after refresh
 - 🆕 New Conversation for independent chat sessions
 - 📑 Persistent study tab selection
-- 🤖 Side-mounted Flow Copilot drawer (`Ctrl/Cmd + J`) with Study document sync and `#/chat` handoff
+- 🤖 Side-mounted Flow Copilot drawer (`Ctrl/Cmd + J`) with Study document sync, `#/chat` handoff, and one-click context hooks from Concept Map nodes and Revision results
 - 🎨 Theme customization (Light / Dark / System)
 - 🌈 Multiple accent color themes
 - ⚙️ Workspace personalization
@@ -781,7 +782,12 @@ Add your Gemini API key to `.env`:
 GEMINI_API_KEY=your_api_key
 AI_PROVIDER=gemini
 GEMINI_MODEL=gemini-3.1-flash-lite
+GEMINI_FALLBACK_MODELS=gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite
 GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+# Optional OpenAI-compatible backup failover (e.g., OpenRouter free tier)
+# AI_FALLBACK_BASE_URL=https://openrouter.ai/api/v1
+# AI_FALLBACK_API_KEY=your-openrouter-api-key-here
+# AI_FALLBACK_MODEL=openrouter/free
 ```
 
 Run the backend:
@@ -824,7 +830,8 @@ npm run dev
 - PostgreSQL (V3 persistent database architecture)
 
 ### AI
-- Gemini
+- Gemini (multi-model fallback chain & embedding retries)
+- Optional OpenAI-compatible HTTP failover (OpenRouter)
 - Retrieval-Augmented Generation (RAG)
 - Provider abstraction layer
 

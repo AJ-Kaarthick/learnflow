@@ -2790,3 +2790,26 @@ LearnFlow V3.1 delivers a cohesive 5-phase visual, structural, and theme-contras
 - **Frontend Test Suite:** **420/420** passing (`npm test`, 0 failed, 0 skipped).
 - **Production Bundle:** Clean Vite build (`350 modules transformed`, **686.39 kB** JS bundle — reduced from ~1,330 kB by removing Markmap from the active Study path).
 - **Contrast Hygiene:** **0** dark-mode contrast leaks across active views in `frontend/src/components/` and `frontend/src/pages/`.
+
+---
+
+## V3.2 — AI Resilience, Study Artifact Caching & Deep Copilot Hooks
+
+**Date:** 2026-12-14
+
+**Release Tag:** `v3.2.0`
+
+LearnFlow V3.2 hardens upstream AI reliability across text generation and embeddings, adds SQLite/Alembic persistence for Concept Maps and Learn Mode sessions, upgrades Concept Map branch motion and focus controls, and connects Concept Map nodes and Revision results directly into Flow Copilot.
+
+### Shipped Commits
+
+- **Backend AI Resilience (`de3f50f`):** Added an ordered multi-model Gemini fallback chain (`gemini-3.8-flash` -> `gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite`), bounded exponential backoff retries on `503`/`429`/timeouts, `404` model circuit-breaking, hardened `GeminiEmbeddingProvider` retries, and optional OpenAI-compatible HTTP failover (`OpenRouter`).
+- **SQLite & Alembic Study Artifact Persistence (`bc70252`):** Added `study_artifact_caches` (`9c4f1e8a2b10_study_artifact_cache.py`) for Concept Maps and Learn outlines/topics with owner-scoped deterministic SHA-256 keys, quota-free `GET` cache hydration on mount, and explicit `force_refresh` regeneration.
+- **Concept Map Branch Animation & Hide/Restore (`f408fd9`):** Upgraded `ExpandableMapCanvas` with `450ms` cubic ease-out `requestAnimationFrame` emerge/retract branch transitions, lockstep Bézier link interpolation, reduced-motion support, and per-branch hide (`×`) / parent `+N hidden` / `Show all` restore controls.
+- **Deep Copilot Context Hooks (`bc118df`):** Added one-click **"Ask Copilot about this concept"** inside `ConceptNodeInspector` and **"Explain with Copilot"** / **"Go deeper with Copilot"** inside `RevisionResultsView`, automatically attaching relevant source documents and focusing the pre-filled composer in `CopilotDrawer`.
+
+### Final Verification Metrics
+
+- **Backend Test Suite:** **758 passed, 5 skipped** (`backend/.venv/bin/python -m pytest -q`; 5 PostgreSQL compatibility tests skipped without `POSTGRES_TEST_DATABASE_URL`).
+- **Frontend Test Suite:** **428 passed, 0 failed** (`npm test`, 0 skipped).
+- **Production Bundle:** Clean Vite build (`350 modules transformed`, **700.55 kB** JS bundle, 0 errors).
