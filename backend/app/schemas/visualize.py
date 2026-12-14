@@ -30,6 +30,7 @@ class VisualizeGraphRequest(BaseModel):
 
     document_ids: list[str] = Field(min_length=1, max_length=MAX_VISUALIZE_DOCUMENT_IDS)
     depth: VisualizeDepth = "standard"
+    force_refresh: bool = False
 
     @field_validator("document_ids")
     @classmethod

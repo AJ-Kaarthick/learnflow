@@ -553,8 +553,8 @@ def test_m3_quota_exhaustion_cross_modal(monkeypatch, db_session):
         assert r3.json()["detail"]["code"] == "guest_limit_reached"
         assert r3.json()["detail"]["limit_type"] == "ai_generation"
 
-        # Call 4: Visualize graph -> exceeds limit -> 403
-        r4 = client.post("/api/v1/study/visualize/graph", json={"document_ids": [doc.id]})
+        # Call 4: Visualize graph generation (force_refresh=True so cache does not bypass quota) -> exceeds limit -> 403
+        r4 = client.post("/api/v1/study/visualize/graph", json={"document_ids": [doc.id], "force_refresh": True})
         assert r4.status_code == 403
         assert r4.json()["detail"]["code"] == "guest_limit_reached"
 

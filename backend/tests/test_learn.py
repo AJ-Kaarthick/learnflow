@@ -428,8 +428,11 @@ def test_guest_ai_generation_quota_enforcement(monkeypatch):
     )
     assert resp2.status_code == 200
 
-    # 3rd call: hits guest quota limit
-    resp3 = client.post("/api/v1/study/learn/outline", json={"document_ids": [doc_id]})
+    # 3rd call (distinct depth so it triggers fresh AI generation): hits guest quota limit
+    resp3 = client.post(
+        "/api/v1/study/learn/outline",
+        json={"document_ids": [doc_id], "depth": "overview"},
+    )
     assert resp3.status_code == 403
     assert resp3.json()["detail"]["code"] == "guest_limit_reached"
     assert resp3.json()["detail"]["limit_type"] == "ai_generation"

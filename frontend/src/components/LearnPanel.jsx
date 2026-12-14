@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { generateLearnOutline, generateLearnTopic } from "../api/learn.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  generateLearnOutline,
+  generateLearnTopic,
+  getCachedLearnOutline,
+  getCachedLearnTopic,
+} from "../api/learn.js";
 import { isGuestLimitError } from "../api/errors.js";
 import GuestLimitNotice from "./GuestLimitNotice.jsx";
 import LearnCurriculum from "./LearnCurriculum.jsx";
@@ -29,9 +34,81 @@ function LearnPanel({
 
   // Extract all currently selected document IDs (full set sent to backend)
   const fullDocumentIds = selectedDocuments.map((doc) => doc.id);
+  const readableDocIds = useMemo(
+    () =>
+      selectedDocuments
+        .filter((doc) => doc.status === "ready" && (doc.character_count ?? 0) > 0)
+        .map((doc) => doc.id),
+    [selectedDocuments]
+  );
+  const readableDocKey = useMemo(() => [...readableDocIds].sort().join(","), [readableDocIds]);
+  const outlineMatchesCurrent = useMemo(() => {
+    if (!session.outline || !readableDocKey) return false;
+    const sessionDepth =
+      session.outline?.grounding_metadata?.depth || session.activeDepth || "standard";
+    if (sessionDepth !== outlineDepth) return false;
+    const contribIds = (session.outline?.grounding_metadata?.contributing_documents || []).map(
+      (d) => d.id
+    );
+    const baseIds = contribIds.length > 0 ? contribIds : session.documentIds || [];
+    return [...baseIds].sort().join(",") === readableDocKey;
+  }, [session.outline, session.documentIds, session.activeDepth, readableDocKey, outlineDepth]);
+
+  useEffect(() => {
+    if (isNoneReadable || fullDocumentIds.length === 0 || !readableDocKey || outlineMatchesCurrent) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    async function hydrateCachedLearn() {
+      try {
+        const cachedOutline = await getCachedLearnOutline({
+          documentIds: fullDocumentIds,
+          depth: outlineDepth,
+          signal: controller.signal,
+        });
+        if (cancelled || !cachedOutline) return;
+
+        const firstTopic = cachedOutline.topics?.[0];
+        onUpdateSession((prev) => {
+          const next = applyOutlineResponse(prev, cachedOutline);
+          next.activeDepth = outlineDepth;
+          if (firstTopic) {
+            next.selectedTopicId = firstTopic.id;
+          }
+          return next;
+        });
+
+        if (firstTopic) {
+          const cachedTopic = await getCachedLearnTopic({
+            documentIds: fullDocumentIds,
+            topicId: firstTopic.id,
+            topicTitle: firstTopic.title,
+            action: null,
+            depth: outlineDepth,
+            signal: controller.signal,
+          });
+          if (!cancelled && cachedTopic) {
+            onUpdateSession((prev) => applyTopicResponse(prev, cachedTopic));
+          }
+        }
+      } catch {
+        // Ignore 404 or AbortError on passive cache lookup
+      }
+    }
+
+    hydrateCachedLearn();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [readableDocKey, outlineDepth, isNoneReadable, outlineMatchesCurrent]);
 
   // Outline generation handler
-  async function handleGenerateOutline() {
+  async function handleGenerateOutline(forceRefresh = false) {
     if (isNoneReadable || fullDocumentIds.length === 0) return;
 
     onUpdateSession((prev) => ({
@@ -46,6 +123,7 @@ function LearnPanel({
       const outline = await generateLearnOutline({
         documentIds: fullDocumentIds,
         depth: outlineDepth,
+        forceRefresh: forceRefresh === true,
       });
 
       const nextSession = applyOutlineResponse(session, outline);
@@ -67,6 +145,7 @@ function LearnPanel({
           topicTitle: firstTopic.title,
           depth: outlineDepth,
           action: null,
+          forceRefresh: forceRefresh === true,
         });
       }
     } catch (error) {
@@ -87,11 +166,12 @@ function LearnPanel({
     parentTopicTitle = null,
     depth = "standard",
     action = null,
+    forceRefresh = false,
   }) {
     const currentSession = sessionOverride || session;
 
-    // Check if content already exists in topicCache
-    const cached = getTopicContent(currentSession, topicId, depth, action);
+    // Check if content already exists in topicCache unless regenerating
+    const cached = forceRefresh ? null : getTopicContent(currentSession, topicId, depth, action);
     if (cached) {
       onUpdateSession((prev) => ({
         ...prev,
@@ -133,6 +213,7 @@ function LearnPanel({
         parentTopicTitle,
         action,
         depth,
+        forceRefresh: forceRefresh === true,
       });
 
       onUpdateSession((prev) => applyTopicResponse(prev, result));
@@ -305,7 +386,7 @@ function LearnPanel({
           <button
             type="button"
             disabled={isOutlineLoading || isNoneReadable}
-            onClick={handleGenerateOutline}
+            onClick={() => handleGenerateOutline(false)}
             className="rounded bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50"
           >
             Update Curriculum
@@ -359,7 +440,7 @@ function LearnPanel({
               <button
                 type="button"
                 disabled={isOutlineLoading || isNoneReadable}
-                onClick={handleGenerateOutline}
+                onClick={() => handleGenerateOutline(false)}
                 className="inline-flex items-center gap-2 rounded-lg bg-accent-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {isOutlineLoading && (
@@ -398,7 +479,8 @@ function LearnPanel({
               selectedSubtopicId={session.selectedSubtopicId}
               onSelectTopic={handleSelectTopic}
               onSelectSubtopic={handleSelectSubtopic}
-              disabled={loadingTopic}
+              onRegenerate={() => handleGenerateOutline(true)}
+              disabled={loadingTopic || isOutlineLoading}
             />
           </div>
 

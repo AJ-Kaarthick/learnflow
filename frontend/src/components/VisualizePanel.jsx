@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { generateVisualizeGraph } from "../api/visualize.js";
+import { generateVisualizeGraph, getCachedVisualizeGraph } from "../api/visualize.js";
 import { isGuestLimitError } from "../api/errors.js";
 import { downloadTextFile } from "../utils/downloadFile.js";
 import GuestLimitNotice from "./GuestLimitNotice.jsx";
@@ -42,6 +42,23 @@ function VisualizePanel({
   const pendingTargetIdRef = useRef(null);
   const graph = session.graph || null;
   const fullDocumentIds = selectedDocuments.map((d) => d.id);
+  const readableDocIds = useMemo(
+    () =>
+      selectedDocuments
+        .filter((d) => d.status === "ready" && (d.character_count ?? 0) > 0)
+        .map((d) => d.id),
+    [selectedDocuments]
+  );
+  const readableDocKey = useMemo(() => [...readableDocIds].sort().join(","), [readableDocIds]);
+  const graphMatchesCurrent = useMemo(() => {
+    if (!graph || !readableDocKey) return false;
+    const graphDepth = graph.grounding_metadata?.depth || "standard";
+    if (graphDepth !== activeDepth) return false;
+    const contribIds = (graph.grounding_metadata?.contributing_documents || []).map((d) => d.id);
+    const baseIds = contribIds.length > 0 ? contribIds : graph.grounding_metadata?.document_ids || [];
+    const graphKey = [...baseIds].sort().join(",");
+    return graphKey === readableDocKey;
+  }, [graph, readableDocKey, activeDepth]);
 
   // Document name lookup
   const documentLookup = useMemo(() => {
@@ -149,7 +166,42 @@ function VisualizePanel({
   // Lookup map of raw graph nodes for inspector cross-links
   const allConceptNodes = useMemo(() => graph?.nodes || [], [graph?.nodes]);
 
-  const handleGenerateGraph = async () => {
+  useEffect(() => {
+    if (isNoneReadable || fullDocumentIds.length === 0 || !readableDocKey || graphMatchesCurrent) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    getCachedVisualizeGraph({
+      documentIds: fullDocumentIds,
+      depth: activeDepth,
+      signal: controller.signal,
+    })
+      .then((cached) => {
+        if (cancelled || !cached) return;
+        onUpdateSession?.({
+          graph: cached,
+          depth: activeDepth,
+        });
+        setActiveCategory("all");
+        setExpandedIds(new Set(["__root__"]));
+        setSelectedNodeId("__root__");
+        setFitTrigger((prev) => prev + 1);
+        setError(null);
+      })
+      .catch(() => {
+        // Ignore 404 or abort on passive cache check
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [readableDocKey, activeDepth, isNoneReadable, graphMatchesCurrent]);
+
+  const handleGenerateGraph = async (forceRefresh = false) => {
     if (isNoneReadable || fullDocumentIds.length === 0) return;
 
     setIsLoading(true);
@@ -159,6 +211,7 @@ function VisualizePanel({
       const result = await generateVisualizeGraph({
         documentIds: fullDocumentIds,
         depth: activeDepth,
+        forceRefresh: forceRefresh === true,
       });
 
       onUpdateSession?.({
@@ -286,7 +339,7 @@ function VisualizePanel({
           <button
             type="button"
             disabled={isLoading || isNoneReadable}
-            onClick={handleGenerateGraph}
+            onClick={() => handleGenerateGraph(false)}
             className="rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-700 disabled:opacity-50"
           >
             Update Visualization
@@ -347,7 +400,7 @@ function VisualizePanel({
               <button
                 type="button"
                 disabled={isLoading || isNoneReadable}
-                onClick={handleGenerateGraph}
+                onClick={() => handleGenerateGraph(false)}
                 className="inline-flex items-center gap-2 rounded-xl bg-accent-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Generate Concept Map
@@ -436,7 +489,7 @@ function VisualizePanel({
               <button
                 type="button"
                 disabled={isLoading || isNoneReadable}
-                onClick={handleGenerateGraph}
+                onClick={() => handleGenerateGraph(true)}
                 className="rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-1.5 text-xs font-semibold text-accent-700 transition-colors hover:bg-accent-100 disabled:opacity-50"
               >
                 Regenerate

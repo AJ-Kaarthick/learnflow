@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.db.database import Base
@@ -706,3 +706,50 @@ class RevisionAttempt(Base):
 
     question = relationship("RevisionQuestion", back_populates="attempts")
     session = relationship("RevisionSession", back_populates="attempts")
+
+
+class StudyArtifactCache(Base):
+    """
+    Persistent per-owner cache for generated Study artifacts (Concept Map graphs,
+    Learn outlines, and Learn topic deep-dives) across single or multi-document sets.
+    Keyed deterministically by canonical SHA-256 hash of artifact type, sorted
+    contributing document IDs, depth, and optional topic/action parameters.
+    """
+
+    __tablename__ = "study_artifact_caches"
+
+    id = Column(String, primary_key=True, default=generate_uuid)
+    owner_type = Column(String, nullable=False)
+    owner_id = Column(String, nullable=False, index=True)
+    artifact_type = Column(String, nullable=False)
+    cache_key = Column(String, nullable=False)
+    document_ids = Column(JSON, nullable=False)
+    payload = Column(JSON, nullable=False)
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_type",
+            "owner_id",
+            "artifact_type",
+            "cache_key",
+            name="uq_study_artifact_cache_owner_type_key",
+        ),
+        Index(
+            "ix_study_artifact_caches_owner_type_key",
+            "owner_type",
+            "owner_id",
+            "artifact_type",
+            "cache_key",
+        ),
+    )

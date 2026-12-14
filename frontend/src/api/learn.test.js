@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { isGuestLimitError } from "./errors.js";
-import { generateLearnOutline, generateLearnTopic } from "./learn.js";
+import {
+  generateLearnOutline,
+  generateLearnTopic,
+  getCachedLearnOutline,
+  getCachedLearnTopic,
+} from "./learn.js";
 
 let originalFetch;
 let calls;
@@ -238,4 +243,58 @@ test("generateLearnTopic maps 502 to friendly AI error message", async () => {
       return true;
     }
   );
+});
+
+test("generateLearnOutline and generateLearnTopic send force_refresh only when forceRefresh is true", async () => {
+  stubFetchOnce(200, { title: "Refreshed Outline", topics: [] });
+  await generateLearnOutline({
+    documentIds: ["doc-1"],
+    depth: "standard",
+    forceRefresh: true,
+  });
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    document_ids: ["doc-1"],
+    depth: "standard",
+    force_refresh: true,
+  });
+
+  stubFetchOnce(200, { topic_id: "t1", explanation: "Refreshed Topic" });
+  await generateLearnTopic({
+    documentIds: ["doc-1"],
+    topicId: "t1",
+    topicTitle: "Title",
+    forceRefresh: true,
+  });
+  assert.equal(JSON.parse(calls[1].options.body).force_refresh, true);
+});
+
+test("getCachedLearnOutline and getCachedLearnTopic handle 404 and 200 responses", async () => {
+  stubFetchOnce(404, { detail: "Not cached" });
+  const missOutline = await getCachedLearnOutline({ documentIds: ["doc-1"], depth: "standard" });
+  assert.equal(missOutline, null);
+  assert.equal(calls[0].options.method, "GET");
+
+  const mockOutline = { title: "Cached Outline", topics: [] };
+  stubFetchOnce(200, mockOutline);
+  const hitOutline = await getCachedLearnOutline({ documentIds: ["doc-1"], depth: "standard" });
+  assert.deepEqual(hitOutline, mockOutline);
+
+  stubFetchOnce(404, { detail: "Not cached" });
+  const missTopic = await getCachedLearnTopic({
+    documentIds: ["doc-1"],
+    topicId: "t1",
+    topicTitle: "Paging",
+    depth: "standard",
+  });
+  assert.equal(missTopic, null);
+
+  const mockTopic = { topic_id: "t1", explanation: "Cached Explanation" };
+  stubFetchOnce(200, mockTopic);
+  const hitTopic = await getCachedLearnTopic({
+    documentIds: ["doc-1"],
+    topicId: "t1",
+    topicTitle: "Paging",
+    depth: "standard",
+  });
+  assert.deepEqual(hitTopic, mockTopic);
 });

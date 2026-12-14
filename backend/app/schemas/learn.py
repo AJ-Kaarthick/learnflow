@@ -17,6 +17,7 @@ class LearnOutlineRequest(BaseModel):
 
     document_ids: list[str] = Field(min_length=1, max_length=MAX_DOCUMENT_IDS)
     depth: LearnDepth = "standard"
+    force_refresh: bool = False
 
     @field_validator("document_ids")
     @classmethod
@@ -89,6 +90,7 @@ class LearnTopicRequest(BaseModel):
     depth: LearnDepth = "standard"
     parent_topic_title: Optional[str] = None
     context: Optional[str] = None
+    force_refresh: bool = False
 
     @field_validator("document_ids")
     @classmethod

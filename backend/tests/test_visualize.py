@@ -337,18 +337,19 @@ def test_guest_identity_behavior(client: TestClient):
 def test_guest_ai_generation_quota_enforced(client: TestClient):
     doc = _create_ready_doc(filename="guest_quota.pdf")
 
-    # Exhaust the 5 allowed AI generations
+    # Exhaust the 5 allowed AI generations (pass force_refresh=True so each
+    # iteration triggers a fresh generation instead of returning cached results)
     for i in range(5):
         resp = client.post(
             "/api/v1/study/visualize/graph",
-            json={"document_ids": [doc["id"]], "depth": "overview"},
+            json={"document_ids": [doc["id"]], "depth": "overview", "force_refresh": True},
         )
         assert resp.status_code == 200, f"Call {i+1} failed"
 
-    # 6th call must be rejected with 403 guest_limit_reached
+    # 6th generation call must be rejected with 403 guest_limit_reached
     resp = client.post(
         "/api/v1/study/visualize/graph",
-        json={"document_ids": [doc["id"]], "depth": "overview"},
+        json={"document_ids": [doc["id"]], "depth": "overview", "force_refresh": True},
     )
     assert resp.status_code == 403
     detail = resp.json()["detail"]

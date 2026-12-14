@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { isGuestLimitError } from "./errors.js";
-import { generateVisualizeGraph } from "./visualize.js";
+import { generateVisualizeGraph, getCachedVisualizeGraph } from "./visualize.js";
 
 let originalFetch;
 let calls;
@@ -112,4 +112,43 @@ test("generateVisualizeGraph translates standard 400 error", async () => {
       message: "No readable documents available for study.",
     }
   );
+});
+
+test("generateVisualizeGraph includes force_refresh only when forceRefresh is true", async () => {
+  stubFetchOnce(200, { title: "Refreshed", nodes: [], edges: [] });
+
+  await generateVisualizeGraph({
+    documentIds: ["doc-1"],
+    depth: "overview",
+    forceRefresh: true,
+  });
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    document_ids: ["doc-1"],
+    depth: "overview",
+    force_refresh: true,
+  });
+});
+
+test("getCachedVisualizeGraph returns null on 404 and data on 200", async () => {
+  stubFetchOnce(404, { detail: "Not found" });
+  const miss = await getCachedVisualizeGraph({
+    documentIds: ["doc-1", "doc-2"],
+    depth: "standard",
+  });
+  assert.equal(miss, null);
+  assert.equal(calls[0].options.method, "GET");
+  assert.match(calls[0].url, /\/api\/v1\/study\/visualize\/graph\?/);
+  assert.match(calls[0].url, /document_ids=doc-1/);
+  assert.match(calls[0].url, /document_ids=doc-2/);
+  assert.match(calls[0].url, /depth=standard/);
+
+  const cachedGraph = { title: "Cached Map", nodes: [{ id: "n1" }], edges: [] };
+  stubFetchOnce(200, cachedGraph);
+  const hit = await getCachedVisualizeGraph({
+    documentIds: ["doc-1", "doc-2"],
+    depth: "standard",
+  });
+  assert.deepEqual(hit, cachedGraph);
 });
