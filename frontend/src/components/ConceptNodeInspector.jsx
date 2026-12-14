@@ -1,4 +1,6 @@
 import ExpandableText from "./ExpandableText.jsx";
+import { buildConceptCopilotPrompt } from "../utils/copilotState.js";
+import { emitAskCopilot } from "../utils/shortcutEvents.js";
 import { getCitationsForNode } from "../utils/visualizeState.js";
 
 function DocumentMiniIcon({ className = "h-3 w-3 shrink-0 text-slate-400" }) {
@@ -289,6 +291,42 @@ function ConceptNodeInspector({
         <p className="mt-1 text-sm leading-relaxed text-slate-700">
           {selectedNode.summary || "No definition provided."}
         </p>
+      </div>
+
+      {/* Ask Copilot action */}
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={() =>
+            emitAskCopilot({
+              prompt: buildConceptCopilotPrompt({
+                label: selectedNode.label,
+                summary: selectedNode.summary,
+                citationExcerpt: nodeCitations[0]?.content || "",
+              }),
+              documentIds: docIds,
+              sourceLabel: `Concept Map: ${selectedNode.label}`,
+            })
+          }
+          className="inline-flex items-center gap-1.5 rounded-xl border border-accent-300/70 bg-accent-50 px-3 py-2 text-xs font-semibold text-accent-700 transition-colors hover:bg-accent-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+        >
+          <svg
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            className="h-3.5 w-3.5 shrink-0"
+            aria-hidden="true"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M10 3.25l1.35 3.65 3.65 1.35-3.65 1.35L10 13.25 8.65 9.6 5 8.25l3.65-1.35L10 3.25Z"
+            />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15.25 13.5v2.5m-1.25-1.25h2.5" />
+          </svg>
+          <span>Ask Copilot about this concept</span>
+        </button>
       </div>
 
       {/* Contributing Documents */}

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ROUTES } from "../router/useHashRoute.js";
-import { resolveCopilotDocumentIds, shouldShowCopilot } from "./copilotState.js";
+import {
+  buildConceptCopilotPrompt,
+  buildRevisionCopilotPrompt,
+  mergeCopilotRequestDocuments,
+  resolveCopilotDocumentIds,
+  shouldShowCopilot,
+} from "./copilotState.js";
 
 test("shouldShowCopilot returns false on ROUTES.CHAT and true on all other workspace routes", () => {
   assert.equal(shouldShowCopilot(ROUTES.CHAT), false);
@@ -108,5 +114,113 @@ test("resolveCopilotDocumentIds falls back to first ready readable document or e
       availableDocuments: [],
     }),
     []
+  );
+});
+
+test("buildConceptCopilotPrompt produces bounded readable prompts with optional context", () => {
+  const plain = buildConceptCopilotPrompt({ label: "Demand Paging" });
+  assert.match(plain, /Explain "Demand Paging"/);
+  assert.match(plain, /concrete example/i);
+
+  const longExcerpt = "A".repeat(260);
+  const withSummary = buildConceptCopilotPrompt({
+    label: "Page Table",
+    summary: "Maps virtual memory pages to physical frames.",
+    citationExcerpt: longExcerpt,
+  });
+  assert.match(withSummary, /Maps virtual memory pages to physical frames\./);
+  assert.ok(withSummary.length < 320);
+
+  const withLongExcerpt = buildConceptCopilotPrompt({
+    label: "TLB",
+    citationExcerpt: longExcerpt,
+  });
+  assert.match(withLongExcerpt, /\.\.\."$/);
+  assert.ok(withLongExcerpt.length < 320);
+});
+
+test("buildRevisionCopilotPrompt tailors missed vs correct prompts", () => {
+  const missed = buildRevisionCopilotPrompt({
+    questionText: "What causes thrashing?",
+    submittedAnswer: "Too much RAM",
+    correctAnswer: "Excessive paging when working set exceeds physical frames",
+    isCorrect: false,
+  });
+  assert.match(missed, /missed this revision question/i);
+  assert.match(missed, /Too much RAM/);
+  assert.match(missed, /Excessive paging/);
+  assert.match(missed, /misconception/i);
+
+  const correct = buildRevisionCopilotPrompt({
+    questionText: "What is a mutex?",
+    correctAnswer: "Mutual exclusion lock",
+    isCorrect: true,
+  });
+  assert.match(correct, /answered this revision question correctly/i);
+  assert.match(correct, /Mutual exclusion lock/);
+  assert.match(correct, /edge case|insight/i);
+});
+
+test("mergeCopilotRequestDocuments handles empty replacement, non-empty merge, cap at 10, filtering, and no-op", () => {
+  const docs = Array.from({ length: 12 }, (_, idx) => ({
+    id: `doc-${idx + 1}`,
+    status: idx === 10 ? "failed" : "ready",
+    character_count: idx === 11 ? 0 : 400,
+  }));
+
+  // Empty conversation replaces existing docs with requested docs
+  assert.deepEqual(
+    mergeCopilotRequestDocuments({
+      currentDocIds: ["doc-1"],
+      requestDocIds: ["doc-2", "doc-3"],
+      availableDocuments: docs,
+      isEmptyConversation: true,
+    }),
+    ["doc-2", "doc-3"]
+  );
+
+  // Already attached on empty conversation -> null no-op
+  assert.equal(
+    mergeCopilotRequestDocuments({
+      currentDocIds: ["doc-2", "doc-1"],
+      requestDocIds: ["doc-1", "doc-2"],
+      availableDocuments: docs,
+      isEmptyConversation: true,
+    }),
+    null
+  );
+
+  // Non-empty conversation merges additively without dropping existing docs
+  assert.deepEqual(
+    mergeCopilotRequestDocuments({
+      currentDocIds: ["doc-1"],
+      requestDocIds: ["doc-1", "doc-4", "deleted-doc", "doc-11", "doc-12"],
+      availableDocuments: docs,
+      isEmptyConversation: false,
+    }),
+    ["doc-1", "doc-4"]
+  );
+
+  // Non-empty conversation returns null when all requested docs are already present or unreadable
+  assert.equal(
+    mergeCopilotRequestDocuments({
+      currentDocIds: ["doc-1", "doc-2"],
+      requestDocIds: ["doc-1", "doc-11", "missing"],
+      availableDocuments: docs,
+      isEmptyConversation: false,
+    }),
+    null
+  );
+
+  // Capped at 10 when merging into non-empty conversation
+  const nineCurrent = docs.slice(0, 9).map((d) => d.id);
+  assert.deepEqual(
+    mergeCopilotRequestDocuments({
+      currentDocIds: nineCurrent,
+      requestDocIds: ["doc-10", "doc-9"],
+      availableDocuments: docs,
+      isEmptyConversation: false,
+    }),
+    [...nineCurrent, "doc-10"]
   );
 });

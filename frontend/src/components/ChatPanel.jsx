@@ -245,7 +245,13 @@ function ChatMessageBubble({ message, copiedMessageId, onCopy }) {
 // names) — it's just sourced from the active conversation's own
 // associated documents now (see ChatPage.jsx), instead of free-
 // floating page state.
-function ChatPanel({ conversationId, initialMessages, documents, onMessageSent }) {
+function ChatPanel({
+  conversationId,
+  initialMessages,
+  documents,
+  onMessageSent,
+  externalDraft = null,
+}) {
   // V2.4 Milestone 1 UX polish (issue 2): split the selection into
   // documents Chat can actually use vs. ones with no readable text
   // (splitDocumentsByReadability — same per-document signal Study
@@ -299,6 +305,21 @@ function ChatPanel({ conversationId, initialMessages, documents, onMessageSent }
   // own scrollHeight to know when content has actually exceeded that
   // cap.
   const textareaRef = useRef(null);
+  const lastAppliedDraftIdRef = useRef(null);
+
+  useEffect(() => {
+    if (!externalDraft?.id || !externalDraft?.text) return;
+    if (lastAppliedDraftIdRef.current === externalDraft.id) return;
+    lastAppliedDraftIdRef.current = externalDraft.id;
+    setQuestion(externalDraft.text);
+    window.requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
+    });
+  }, [externalDraft]);
 
   // The scrollable message list itself — scrolling is applied
   // directly to this element (el.scrollTo), never via

@@ -10,7 +10,10 @@ import { listDocuments } from "../api/documents.js";
 import { ROUTES, routeHref } from "../router/useHashRoute.js";
 import { orderHydratedDocuments } from "../utils/conversationDocuments.js";
 import { resolveActiveConversationId } from "../utils/conversationSelection.js";
-import { resolveCopilotDocumentIds } from "../utils/copilotState.js";
+import {
+  mergeCopilotRequestDocuments,
+  resolveCopilotDocumentIds,
+} from "../utils/copilotState.js";
 import { toDocumentChip } from "../utils/documentChip.js";
 import { hydrateDocumentIds } from "../utils/documentHydration.js";
 import {
@@ -36,18 +39,26 @@ function areIdSetsEqual(listA = [], listB = []) {
  * Lazy-loads conversations & documents only when opened, keeps server-backed
  * conversation state in sync with ChatPage, and reuses <ChatPanel /> directly.
  */
-function CopilotDrawer({ isOpen, route, onClose }) {
+function CopilotDrawer({
+  isOpen,
+  route,
+  pendingRequest = null,
+  onConsumePendingRequest,
+  onClose,
+}) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [availableDocuments, setAvailableDocuments] = useState([]);
   const [conversation, setConversation] = useState(null);
   const [attachedDocuments, setAttachedDocuments] = useState([]);
+  const [draftPrompt, setDraftPrompt] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [isUpdatingDocs, setIsUpdatingDocs] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [docsActionError, setDocsActionError] = useState(null);
 
   const loadGenRef = useRef(0);
+  const handlingRequestIdRef = useRef(null);
 
   const hydrateDocsForConversation = useCallback(async (docSummaries, docsLibrary) => {
     if (!Array.isArray(docSummaries) || docSummaries.length === 0) {
@@ -148,6 +159,71 @@ function CopilotDrawer({ isOpen, route, onClose }) {
     loadCopilotState();
   }, [isOpen, loadCopilotState]);
 
+  // Apply incoming contextual "Ask Copilot" draft + merge document context once ready
+  useEffect(() => {
+    if (!isOpen || !pendingRequest || loading || !conversation?.id) return;
+    if (handlingRequestIdRef.current === pendingRequest.id) return;
+    handlingRequestIdRef.current = pendingRequest.id;
+
+    let cancelled = false;
+
+    async function applyPendingRequest() {
+      const currentIds = attachedDocuments.map((d) => d.id);
+      const nextIds = mergeCopilotRequestDocuments({
+        currentDocIds: currentIds,
+        requestDocIds: pendingRequest.documentIds || [],
+        availableDocuments,
+        isEmptyConversation: (conversation.messages || []).length === 0,
+      });
+
+      if (nextIds) {
+        try {
+          const updated = await replaceConversationDocuments(conversation.id, nextIds);
+          const hydrated = await hydrateDocsForConversation(
+            updated.documents || [],
+            availableDocuments
+          );
+          if (!cancelled) {
+            setConversation((prev) =>
+              prev ? { ...prev, documents: updated.documents } : prev
+            );
+            setAttachedDocuments(hydrated);
+          }
+        } catch (err) {
+          if (!cancelled) {
+            setDocsActionError(
+              err?.message || "Could not attach requested documents; keeping current selection."
+            );
+          }
+        }
+      }
+
+      if (!cancelled) {
+        setDraftPrompt({
+          id: pendingRequest.id,
+          text: pendingRequest.prompt,
+          sourceLabel: pendingRequest.sourceLabel || "",
+        });
+        onConsumePendingRequest?.(pendingRequest.id);
+      }
+    }
+
+    applyPendingRequest();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isOpen,
+    pendingRequest,
+    loading,
+    conversation,
+    attachedDocuments,
+    availableDocuments,
+    hydrateDocsForConversation,
+    onConsumePendingRequest,
+  ]);
+
   // Escape key closes drawer when open
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -235,6 +311,7 @@ function CopilotDrawer({ isOpen, route, onClose }) {
       saveActiveConversationId(created.id);
       setConversation(created);
       setAttachedDocuments(hydrated);
+      setDraftPrompt(null);
       setPickerOpen(false);
     } catch (err) {
       setDocsActionError(err?.message || "Could not start a new conversation.");
@@ -244,6 +321,7 @@ function CopilotDrawer({ isOpen, route, onClose }) {
   }
 
   function handleMessageSent(sentConversationId, response) {
+    setDraftPrompt(null);
     setConversation((prev) => {
       if (!prev || prev.id !== sentConversationId || !response) return prev;
       return {
@@ -436,12 +514,30 @@ function CopilotDrawer({ isOpen, route, onClose }) {
             </button>
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-hidden p-4">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+            {draftPrompt?.sourceLabel && (
+              <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-accent-200/80 bg-accent-50 px-3 py-1.5 text-[11px] text-accent-800">
+                <span className="truncate font-medium">
+                  Context loaded from {draftPrompt.sourceLabel} — press Enter to ask
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDraftPrompt(null)}
+                  aria-label="Dismiss context banner"
+                  className="shrink-0 rounded p-0.5 text-accent-600 transition-colors hover:bg-accent-100 hover:text-accent-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                >
+                  <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5" aria-hidden="true">
+                    <path d="M5.28 4.22a.75.75 0 0 0-1.06 1.06L6.94 8l-2.72 2.72a.75.75 0 1 0 1.06 1.06L8 9.06l2.72 2.72a.75.75 0 1 0 1.06-1.06L9.06 8l2.72-2.72a.75.75 0 0 0-1.06-1.06L8 6.94 5.28 4.22Z" />
+                  </svg>
+                </button>
+              </div>
+            )}
             <ChatPanel
               key={conversation.id}
               conversationId={conversation.id}
               initialMessages={conversation.messages}
               documents={attachedDocuments}
+              externalDraft={draftPrompt}
               onMessageSent={handleMessageSent}
             />
           </div>

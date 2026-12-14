@@ -1,5 +1,7 @@
 import { useState } from "react";
 import FlowMascot from "./FlowMascot.jsx";
+import { buildRevisionCopilotPrompt } from "../utils/copilotState.js";
+import { emitAskCopilot } from "../utils/shortcutEvents.js";
 import {
   formatDate,
   formatPercentageScore,
@@ -171,6 +173,19 @@ function RevisionResultsView({ session, onBackToHistory, onRetake }) {
           const isCorrect = latestAttempt
             ? (latestAttempt.is_correct ?? (latestAttempt.score >= 0.7))
             : false;
+
+          const questionDocIds = Array.from(
+            new Set(
+              [
+                question.source_document_id,
+                question.document_id,
+                ...(Array.isArray(session.document_ids) ? session.document_ids : []),
+                ...(Array.isArray(session.documents)
+                  ? session.documents.map((d) => d?.document_id || d?.id)
+                  : []),
+              ].filter(Boolean)
+            )
+          );
 
           return (
             <div
@@ -368,6 +383,52 @@ function RevisionResultsView({ session, onBackToHistory, onRetake }) {
                       {latestAttempt.explanation || question.explanation}
                     </div>
                   )}
+
+                  {/* Ask Flow Copilot */}
+                  <div className="mt-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        emitAskCopilot({
+                          prompt: buildRevisionCopilotPrompt({
+                            questionText: question.question_text,
+                            submittedAnswer:
+                              latestAttempt.submitted_answer ||
+                              latestAttempt.selected_option_text ||
+                              "",
+                            correctAnswer:
+                              latestAttempt.correct_answer || question.correct_answer || "",
+                            isCorrect: Boolean(isCorrect),
+                            feedback: latestAttempt.feedback || "",
+                          }),
+                          documentIds: questionDocIds,
+                          sourceLabel: `Revision Q${qIdx + 1}`,
+                        })
+                      }
+                      className={
+                        !isCorrect
+                          ? "inline-flex items-center gap-1.5 rounded-full border border-accent-300/80 bg-accent-50 px-3 py-1 text-xs font-semibold text-accent-700 transition-colors hover:bg-accent-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                          : "inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-surface px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-surface-subtle hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                      }
+                    >
+                      <svg
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M10 3.25l1.35 3.65 3.65 1.35-3.65 1.35L10 13.25 8.65 9.6 5 8.25l3.65-1.35L10 3.25Z"
+                        />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.25 13.5v2.5m-1.25-1.25h2.5" />
+                      </svg>
+                      <span>{!isCorrect ? "Explain with Copilot" : "Go deeper with Copilot"}</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500 italic">

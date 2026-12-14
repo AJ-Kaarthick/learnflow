@@ -3,7 +3,12 @@ import { shouldShowCopilot } from "../utils/copilotState";
 import CopilotDrawer from "./CopilotDrawer";
 import ShortcutsDialog from "./ShortcutsDialog";
 import TopBar from "./TopBar";
-import { FOCUS_SEARCH_EVENT, NEW_CONVERSATION_EVENT, emitShortcutEvent } from "../utils/shortcutEvents";
+import {
+  ASK_COPILOT_EVENT,
+  FOCUS_SEARCH_EVENT,
+  NEW_CONVERSATION_EVENT,
+  emitShortcutEvent,
+} from "../utils/shortcutEvents";
 
 // Form fields where a bare letter/slash keystroke is normal typing,
 // not a shortcut attempt — the global listener below ignores its
@@ -27,14 +32,29 @@ const TEXT_ENTRY_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 function AppShell({ route, children }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [copilotRequest, setCopilotRequest] = useState(null);
   const routeRef = useRef(route);
   routeRef.current = route;
 
   useEffect(() => {
     if (!shouldShowCopilot(route)) {
       setCopilotOpen(false);
+      setCopilotRequest(null);
     }
   }, [route]);
+
+  useEffect(() => {
+    function handleAskCopilot(event) {
+      if (!shouldShowCopilot(routeRef.current)) return;
+      const detail = event?.detail;
+      if (!detail?.prompt) return;
+      setCopilotRequest(detail);
+      setCopilotOpen(true);
+    }
+
+    window.addEventListener(ASK_COPILOT_EVENT, handleAskCopilot);
+    return () => window.removeEventListener(ASK_COPILOT_EVENT, handleAskCopilot);
+  }, []);
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -105,6 +125,10 @@ function AppShell({ route, children }) {
       <CopilotDrawer
         isOpen={isCopilotVisible}
         route={route}
+        pendingRequest={copilotRequest}
+        onConsumePendingRequest={(requestId) =>
+          setCopilotRequest((prev) => (prev?.id === requestId ? null : prev))
+        }
         onClose={() => setCopilotOpen(false)}
       />
 
