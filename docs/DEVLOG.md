@@ -2834,3 +2834,24 @@ LearnFlow V3.3 adds portable offline exports across Study flashcards and Revisio
 - **Backend Test Suite:** **758 passed, 5 skipped** (`backend/.venv/bin/python -m pytest -q`; unchanged from v3.2.0).
 - **Frontend Test Suite:** **436 passed, 0 failed** (`npm test`, 0 skipped).
 - **Production Bundle:** Clean Vite build (`349 modules transformed`, **707.36 kB** JS / **186.09 kB** gzipped, 0 errors).
+
+---
+
+## V3.4 — Final Freeze: CI, Docker Deployment, Code-Splitting & Architecture Docs
+
+**Date:** 2026-12-15
+
+**Release Tag:** `v3.4.0`
+
+LearnFlow V3.4 freezes the release with frontend route code-splitting and vendor chunking, multi-stage Docker Compose production deployment, automated GitHub Actions CI, and finalized system architecture and trade-off documentation.
+
+### Shipped Changes
+
+- **Code-Splitting, Docker Compose & GitHub Actions CI (`ed3284b`):** Converted secondary routes (`StudyPage`, `ChatPage`, `RevisionPage`, `ProgressPage`) to `React.lazy` + `<Suspense>` while keeping `HomePage` eager, configured Vite 8 Rolldown `codeSplitting.groups` (`vendor-react`, `vendor-markdown`) reducing the monolithic `707.36 kB` bundle to a `140.00 kB` (`35.60 kB` gzip) entry chunk with zero >500 kB warnings, added same-origin `??` API URL fallback in `config.js` / `client.js`, pinned `httpx==0.28.1` in `backend/requirements.txt`, created `backend/Dockerfile` (`tesseract-ocr` + `poppler-utils`), `frontend/Dockerfile` + `frontend/nginx.conf`, `.dockerignore`, `docker-compose.yml`, and `.github/workflows/ci.yml` running backend `pytest` + frontend `npm test` & `npm run build` on push/PR to `main`.
+- **Architecture Freeze & Documentation:** Added Mermaid system topology and AI resilience/caching flow diagrams plus an engineering trade-offs & bottlenecks matrix in `docs/architecture.md`, and added the CI status badge, Docker Compose quickstart, and prominent documentation links in `README.md`.
+
+### Final Verification Metrics
+
+- **Backend Test Suite:** **758 passed, 5 skipped** (`backend/.venv/bin/python -m pytest -q`; 5 PostgreSQL compatibility tests skipped without `POSTGRES_TEST_DATABASE_URL`).
+- **Frontend Test Suite:** **436 passed, 0 failed** (`npm test`, 0 skipped).
+- **Production Bundle:** Clean Vite build (`350 modules transformed`, `1.00s`, 0 warnings; entry chunk **140.00 kB** / **35.60 kB** gzip).

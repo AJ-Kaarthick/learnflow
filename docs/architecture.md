@@ -1574,3 +1574,81 @@ A dedicated integration test suite (`backend/tests/test_m6_integration.py`, 12 t
 10. `test_first_run_onboarding_condition`: Zero documents vs returning learners.
 11. `test_cross_identity_session_switching_leakage_protection`: Cookie switching isolation.
 12. `test_m5_and_m6_coexistence_and_compatibility`: Coexistence across M5 progress endpoints and M6 Home queries.
+
+---
+
+## V3.2 – V3.4: Resilience, Caching, Performance & Deployment Architecture
+
+### 1. High-Level System & Deployment Topology
+
+```mermaid
+flowchart LR
+    Browser["Browser (React 19 + Vite 8 Lazy-Split SPA)"]
+    Nginx["Nginx Reverse Proxy (frontend:80 · /api/* & /health · 25 MB upload cap · 120s read timeout)"]
+    FastAPI["FastAPI Application (backend:8000 · Uvicorn)"]
+    DB["SQLite / PostgreSQL (SQLAlchemy 2.0 + Alembic)"]
+    Uploads["Persistent Uploads Volume (/app/uploads)"]
+    OCR["OCR Pipeline (tesseract-ocr + poppler-utils)"]
+    AI["Resilient AI Chain (Gemini Fallback Models + Optional OpenAI-Compatible Failover)"]
+
+    Browser -->|"HTTP / Cookies"| Nginx
+    Nginx -->|"Static Assets (dist/)"| Browser
+    Nginx -->|"/api/* & /health"| FastAPI
+    FastAPI --> DB
+    FastAPI --> Uploads
+    FastAPI --> OCR
+    FastAPI --> AI
+```
+
+### 2. AI Resilience & Artifact Caching Flow
+
+```mermaid
+flowchart TD
+    Req["Study Request (Concept Map or Learn Outline/Topic)"]
+    Lookup["Owner-Scoped SHA-256 Lookup (study_artifact_caches · Alembic 9c4f1e8a2b10)"]
+    Hit["Cache Hit: Return Stored JSON (Zero Quota, Instant Hydration)"]
+    Primary["Attempt Primary Model (GEMINI_MODEL)"]
+    Transient{"Transient 503 / 429 / Timeout?"}
+    Backoff["Bounded Exponential Backoff Retries"]
+    NotFound{"404 Model Not Found?"}
+    CircuitBreak["Circuit-Break Model ID for Process"]
+    FallbackChain["Traverse Gemini Fallbacks (gemini-3.8-flash -> gemini-3.5-flash-lite -> gemini-3.1-flash-lite)"]
+    OpenRouter{"Optional OpenAI-Compatible Failover Configured?"}
+    FailoverCall["Call Backup HTTP Provider (e.g. OpenRouter)"]
+    Persist["Upsert study_artifact_caches & Return Response"]
+    Err502["Raise AIProviderError (HTTP 502)"]
+
+    Req -->|"Cache Read / force_refresh = false"| Lookup
+    Lookup -->|"Found"| Hit
+    Lookup -->|"Miss or force_refresh = true"| Primary
+    Primary -->|"Success"| Persist
+    Primary -->|"Error"| Transient
+    Transient -->|"Yes, retries left"| Backoff
+    Backoff --> Primary
+    Transient -->|"No / Exhausted"| NotFound
+    NotFound -->|"Yes"| CircuitBreak
+    CircuitBreak --> FallbackChain
+    NotFound -->|"No"| FallbackChain
+    FallbackChain -->|"Success"| Persist
+    FallbackChain -->|"All Gemini Models Failed"| OpenRouter
+    OpenRouter -->|"Yes"| FailoverCall
+    FailoverCall -->|"Success"| Persist
+    FailoverCall -->|"Failure"| Err502
+    OpenRouter -->|"No"| Err502
+```
+
+### 3. Frontend Performance & Modular Architecture
+
+- **Route Code-Splitting & Vendor Chunking:** [App.jsx](../frontend/src/App.jsx) keeps `HomePage` eagerly loaded for fast initial paint and lazily loads `StudyPage`, `ChatPage`, `RevisionPage`, and `ProgressPage` via `React.lazy` + `<Suspense>`. Paired with Vite 8 / Rolldown `codeSplitting.groups` (`vendor-react` and `vendor-markdown`) in [vite.config.js](../frontend/vite.config.js), the former single `707.36 kB` JS bundle drops to a `140.00 kB` (`35.60 kB` gzip) entry chunk with zero chunk-size warnings (`0` chunks > 500 kB).
+- **Event-Driven Copilot Context Handoff:** [shortcutEvents.js](../frontend/src/utils/shortcutEvents.js) emits `learnflow:ask-copilot` custom window events so `ConceptNodeInspector` and `RevisionResultsView` pre-populate and focus `CopilotDrawer` (and attach relevant source documents via `mergeCopilotRequestDocuments`) without prop drilling across page boundaries.
+- **Client-Side Portable Exports:** Pure formatters in [markdownExport.js](../frontend/src/utils/markdownExport.js) generate Anki 2.1.54+ `.tsv` decks, RFC 4180 `.csv` spreadsheets, and Revision `.md` study sheets entirely client-side with zero external dependencies.
+
+### 4. Engineering Trade-Offs, Design Decisions & Known Bottlenecks
+
+| Area | Choice Made | Alternative Considered | Why Chosen | Known Trade-Off / Scaling Bottleneck |
+| :--- | :--- | :--- | :--- | :--- |
+| **Database** | SQLite default + Alembic + PostgreSQL driver (`psycopg2-binary`) | Mandatory standalone PostgreSQL container | Enables zero-ops local setup and instant CI testing while supporting production PostgreSQL migrations cleanly | SQLite exhibits single-writer locking under high concurrent write load; switch `DATABASE_URL` to PostgreSQL for multi-worker production |
+| **Authentication** | Local email/password (`bcrypt`) + Guest Mode cookies | Google OAuth + Email OTP | Eliminates external OAuth/SMTP credential setup for local-first study workflows and instant guest onboarding | No federated SSO or automated email verification out of the box |
+| **Document Ingestion & OCR** | Synchronous in-process FastAPI extraction (`pypdf`, `pytesseract`, `pdf2image`) | Celery / Redis background worker queue | Keeps deployment to a single backend container with deterministic error reporting | Large scanned PDFs occupy Uvicorn worker threads during OCR; mitigated by 120s Nginx `proxy_read_timeout`, scalable later via task queues |
+| **Vector Retrieval (RAG)** | Lightweight local chunking + Gemini embeddings stored in relational DB | Dedicated vector database (Qdrant / `pgvector`) | Zero extra infrastructure and simple cross-DB portability across SQLite and PostgreSQL | Linear in-process similarity scan degrades as document libraries reach tens of thousands of chunks |
+| **AI Reliability** | Ordered multi-model fallback chain + SQLite artifact caching | Single-model direct API calls | Survives free-tier rate limits, retired model `404`s, and transient `503` spikes while serving cached artifacts at zero quota | Worst-case request latency increases when traversing retries across multiple fallback models before failover |

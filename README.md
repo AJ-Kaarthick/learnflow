@@ -1,7 +1,10 @@
 # LearnFlow
 
+[![CI](https://github.com/AJ-Kaarthick/learnflow/actions/workflows/ci.yml/badge.svg)](https://github.com/AJ-Kaarthick/learnflow/actions/workflows/ci.yml)
 
 LearnFlow is an AI-powered study workspace that transforms PDF, DOCX, PPTX, and image documents into summaries, flashcards, quizzes, mind maps, and grounded AI conversations using Retrieval-Augmented Generation (RAG).
+
+> Documentation: [Architecture & Design Trade-Offs](docs/architecture.md) · [Development Log](docs/DEVLOG.md)
 
 > AI-powered study workspace for PDFs, DOCX, and PPTX with Retrieval-Augmented Generation (RAG), multi-document chat, summaries, flashcards, quizzes, and mind maps.
 
@@ -766,7 +769,17 @@ LearnFlow currently supports:
 
 ## Running Locally
 
-### Backend
+### Quick Start with Docker Compose
+
+Run the full stack (Nginx + built Vite frontend on port `5173` and FastAPI + OCR backend on port `8000` with persistent SQLite and upload volumes) in one command:
+
+```bash
+GEMINI_API_KEY=your_api_key docker compose up --build
+```
+
+You can also place `GEMINI_API_KEY` (and optional fallback provider variables) inside `backend/.env` before running `docker compose up --build`, then open `http://localhost:5173`.
+
+### Backend (Manual Dev)
 
 ```bash
 cd backend
@@ -839,8 +852,8 @@ npm run dev
 
 ## Documentation
 
-- `docs/architecture.md`
-- `docs/DEVLOG.md`
+- [Architecture, Diagrams & Design Trade-Offs](docs/architecture.md)
+- [Development Log (`DEVLOG.md`)](docs/DEVLOG.md)
 
 ---
 
