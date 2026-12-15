@@ -12,7 +12,7 @@ LearnFlow is an AI-powered study workspace that transforms PDF, DOCX, PPTX, and 
 - Upload and manage PDF, DOCX, and PPTX documents
 - Generate AI-powered summaries, flashcards, quizzes, and mind maps
 - Resume learning from previously uploaded documents
-- Export learning materials as Markdown
+- Export learning materials as Markdown, CSV, or Anki-ready TSV (plus Revision Markdown study sheets)
 - Built with a provider-swappable AI architecture
 - Semantic document indexing (RAG foundation)
 - Chat with PDF, DOCX, and PPTX documents using RAG
@@ -77,7 +77,7 @@ LearnFlow currently supports:
 - 📄 Display file size
 - 📄 Display page count when supported (PDF)
 - 📋 Copy summaries, flashcards, and quizzes
-- 💾 Download summaries, flashcards, quizzes, and mind maps as Markdown
+- 💾 Export summaries, quizzes, and Concept Maps as Markdown; export flashcards as Anki `.tsv`, `.csv`, or Markdown; and export Revision results as Markdown study sheets
 - 💾 Store generated learning content in SQLite and PostgreSQL
 - 🔄 Resilient multi-provider AI architecture with ordered Gemini fallback chain, bounded retries, 404 circuit-breaking, and optional OpenAI-compatible (`OpenRouter`) failover
 - 🧩 Semantic document indexing (RAG foundation)

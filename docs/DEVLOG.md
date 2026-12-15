@@ -2813,3 +2813,24 @@ LearnFlow V3.2 hardens upstream AI reliability across text generation and embedd
 - **Backend Test Suite:** **758 passed, 5 skipped** (`backend/.venv/bin/python -m pytest -q`; 5 PostgreSQL compatibility tests skipped without `POSTGRES_TEST_DATABASE_URL`).
 - **Frontend Test Suite:** **428 passed, 0 failed** (`npm test`, 0 skipped).
 - **Production Bundle:** Clean Vite build (`350 modules transformed`, **700.55 kB** JS bundle, 0 errors).
+
+---
+
+## V3.3 — Portable Study Exports & Legacy Markmap Cleanup
+
+**Date:** 2026-12-15
+
+**Release Tag:** `v3.3.0`
+
+LearnFlow V3.3 adds portable offline exports across Study flashcards and Revision session reviews, and removes dead Markmap/graph code and dependencies from the frontend.
+
+### Shipped Commits
+
+- **Portable Study Exports (`f0a4539`):** Replaced the single Flashcards download button with an accessible **Export** menu on `FlashcardsPanel` supporting Anki 2.1.54+ `.tsv` (HTML-escaped, `<br>` newlines, normalized tabs, and sanitized `learnflow` + document slug tags), RFC 4180 `.csv`, and `.md`; added **Export Study Sheet** (`.md`) on `RevisionResultsView` with session metrics, contributing documents, latest-attempt reviews, feedback/explanations, and source evidence blockquotes (`markdownExport.js` + `markdownExport.test.js`).
+- **Legacy Markmap & Graph Cleanup (`b75d766`):** Removed dead `MindMapPanel.jsx`, `ConceptGraphCanvas.jsx`, `treeToMarkdown.js`, and `api/mindmap.js`, uninstalled `markmap-lib` and `markmap-view` (`-81` npm packages, `-1,563` lines), and eliminated the unused `getMindMap` prefetch in `StudyPage.jsx` while preserving the `localStorage` `"mindmap" -> "visualize"` upgrade guard in `StudyWorkspace.jsx` and all backend APIs.
+
+### Final Verification Metrics
+
+- **Backend Test Suite:** **758 passed, 5 skipped** (`backend/.venv/bin/python -m pytest -q`; unchanged from v3.2.0).
+- **Frontend Test Suite:** **436 passed, 0 failed** (`npm test`, 0 skipped).
+- **Production Bundle:** Clean Vite build (`349 modules transformed`, **707.36 kB** JS / **186.09 kB** gzipped, 0 errors).
