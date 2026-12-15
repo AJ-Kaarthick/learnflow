@@ -8,4 +8,22 @@ import tailwindcss from "@tailwindcss/vite";
 // process Tailwind's utility classes.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+            },
+            {
+              name: "vendor-markdown",
+              test: /node_modules[\\/](react-markdown|remark-.*|rehype-.*|unified|mdast-.*|hast-.*|micromark.*|unist-.*|vfile.*|property-information|.*-tokens|bail|trough|is-plain-obj|devlop|zwitch|longest-streak|markdown-table|ccount|.*entities.*|html-url-attributes|style-to-.*|inline-style-parser|trim-lines|escape-string-regexp)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

@@ -13,7 +13,7 @@
 // their first assertion. Under a real Vite build/dev server,
 // `import.meta.env` always exists, so `?.` is a no-op there; this
 // changes nothing about `API_BASE_URL`'s value in the app itself.
-export const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL || "http://localhost:8000";
+export const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? "http://localhost:8000";
 
 /**
  * Thin wrapper around the global `fetch` that every api/*.js module

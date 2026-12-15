@@ -33,7 +33,10 @@ test("2. AppNav.jsx includes Progress in NAV_ITEMS and removes Recall placeholde
 
 test("3. App.jsx mounts ProgressPage under ROUTES.PROGRESS", () => {
   const appSource = readFileSync(join(__dirname, "../App.jsx"), "utf-8");
-  assert.match(appSource, /import\s+ProgressPage\s+from\s+"\.\/pages\/ProgressPage";/);
+  assert.match(
+    appSource,
+    /const\s+ProgressPage\s*=\s*lazy\(\(\)\s*=>\s*import\("\.\/pages\/ProgressPage"\)\);/
+  );
   assert.match(appSource, /route\s*===\s*ROUTES\.PROGRESS\s*&&\s*<ProgressPage\s*\/>/);
 });
 

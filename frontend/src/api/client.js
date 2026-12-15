@@ -2,7 +2,7 @@
 // a security boundary — it stops you from accidentally shipping a secret
 // key to every visitor's browser). We read the backend URL from one, with
 // a sensible local-dev fallback so the app still works with zero setup.
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? "http://localhost:8000";
 
 /**
  * Checks whether the backend is reachable and healthy.
