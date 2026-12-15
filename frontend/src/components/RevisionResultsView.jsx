@@ -1,6 +1,8 @@
 import { useState } from "react";
 import FlowMascot from "./FlowMascot.jsx";
 import { buildRevisionCopilotPrompt } from "../utils/copilotState.js";
+import { downloadTextFile } from "../utils/downloadFile.js";
+import { revisionSessionToMarkdown, sanitizeExportFilename } from "../utils/markdownExport.js";
 import { emitAskCopilot } from "../utils/shortcutEvents.js";
 import {
   formatDate,
@@ -12,6 +14,7 @@ import {
 function RevisionResultsView({ session, onBackToHistory, onRetake }) {
   const [expandedSnippets, setExpandedSnippets] = useState({});
   const [expandedHistories, setExpandedHistories] = useState({});
+  const [exportState, setExportState] = useState("idle");
 
   if (!session) {
     return (
@@ -65,13 +68,38 @@ function RevisionResultsView({ session, onBackToHistory, onRetake }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={onBackToHistory}
-            className="rounded-lg border border-slate-300 bg-surface px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+            className="rounded-lg border border-slate-300 bg-surface px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
           >
             ← Back to History
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              downloadTextFile(
+                sanitizeExportFilename(session.title, "revision-study-sheet", "md"),
+                revisionSessionToMarkdown(session),
+                "text/markdown;charset=utf-8"
+              );
+              setExportState("exported");
+              setTimeout(() => setExportState("idle"), 2000);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-surface px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+          >
+            <svg
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              className="h-3.5 w-3.5 shrink-0"
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10 3.5v9m0 0-3.25-3.25M10 12.5l3.25-3.25M4.5 15.5h11" />
+            </svg>
+            <span>{exportState === "exported" ? "Exported!" : "Export Study Sheet"}</span>
           </button>
           <button
             type="button"

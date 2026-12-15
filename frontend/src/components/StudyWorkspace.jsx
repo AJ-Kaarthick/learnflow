@@ -438,6 +438,7 @@ function StudyWorkspace({
             <FlashcardsPanel
               key={`flashcards-${document.id}`}
               documentId={document.id}
+              documentTitle={document.original_filename}
               initialFlashcards={cachedContent.flashcards}
               onGenerated={(value) => onContentGenerated("flashcards", value)}
             />
