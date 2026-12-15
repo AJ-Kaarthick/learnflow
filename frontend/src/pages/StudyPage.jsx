@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { deleteDocument, markDocumentOpened, renameDocument } from "../api/documents";
 import { getFlashcards } from "../api/flashcards";
-import { getMindMap } from "../api/mindmap";
 import { getQuiz } from "../api/quiz";
 import { getSummary } from "../api/summary";
 import LibraryPanel from "../components/LibraryPanel";
@@ -31,13 +30,12 @@ import {
 // an error: worst case the panel just shows its normal "not generated
 // yet" state, which is still a fully working fallback.
 async function loadCachedContent(documentId) {
-  const [summary, flashcards, quiz, mindmap] = await Promise.all([
+  const [summary, flashcards, quiz] = await Promise.all([
     getSummary(documentId).catch(() => null),
     getFlashcards(documentId).catch(() => []),
     getQuiz(documentId).catch(() => []),
-    getMindMap(documentId).catch(() => null),
   ]);
-  return { summary, flashcards, quiz, mindmap };
+  return { summary, flashcards, quiz };
 }
 
 // V3 Milestone 3 (Phase 1): Multi-Document Study Foundation
